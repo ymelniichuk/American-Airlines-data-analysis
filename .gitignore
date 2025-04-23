@@ -176,6 +176,7 @@ cython_debug/
 #ignoring large files + still tracking(extra)
 data/*
 !data/.gitkeep
+*.db
 
 #mac clutter
 .DS_Store

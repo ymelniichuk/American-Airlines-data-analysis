@@ -1,6 +1,3 @@
 pandas
 numpy
 matplotlib
-git add .
-git commit -m "Initial setup for Githus"
-git push origin main

@@ -172,3 +172,7 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+
+#ignoring large files + still tracking(extra)
+data/*
+!data/.gitkeep

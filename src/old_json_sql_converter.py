@@ -83,5 +83,5 @@ for file in files:
    conn.commit()
 
 
-conn.close
+conn.close()
 

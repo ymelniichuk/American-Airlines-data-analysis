@@ -106,6 +106,9 @@ def main():
     DB_PATH = os.path.join(base_dir, "JBG030-GROUP32", "fulldatasql.db")
     DATA_DIR = os.path.join(base_dir, "JBG030-GROUP32", "data")
     
+    if os.path.exists(os.path.join(base_dir, "JBG030-GROUP32", "fulldatasql.db")):
+        os.remove(os.path.join(base_dir, "JBG030-GROUP32", "fulldatasql.db"))
+    
     # Debug path information
     print(f"Script directory: {script_dir}")
     print(f"Base directory: {base_dir}")

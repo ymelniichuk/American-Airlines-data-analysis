@@ -103,11 +103,11 @@ def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     base_dir = os.path.dirname(os.path.dirname(script_dir))  # Go up two levels
     
-    DB_PATH = os.path.join(base_dir, "JBG030-GROUP32", "fulldatasql.db")
+    DB_PATH = os.path.join(base_dir, "JBG030-GROUP32", "fulldatasqldiff.db")
     DATA_DIR = os.path.join(base_dir, "JBG030-GROUP32", "data")
     
-    if os.path.exists(os.path.join(base_dir, "JBG030-GROUP32", "fulldatasql.db")):
-        os.remove(os.path.join(base_dir, "JBG030-GROUP32", "fulldatasql.db"))
+    if os.path.exists(os.path.join(base_dir, "JBG030-GROUP32", "fulldatasqldiff.db")):
+        os.remove(os.path.join(base_dir, "JBG030-GROUP32", "fulldatasqldiff.db"))
     
     # Debug path information
     print(f"Script directory: {script_dir}")

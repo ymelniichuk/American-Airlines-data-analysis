@@ -61,7 +61,14 @@ def process_tweets(conn, cursor, directory):
                     if not tweet.get('id') or not tweet.get('user'):
                         continue
 
-                    user = json.dumps(tweet.get('user', {}))
+                    user = json.dumps({
+                        'id': tweet.get('id'),
+                        'screen_name': tweet.get('screen_name'),
+                        'verified': tweet.get('verified'),
+                        'followers_count': tweet.get('followers_count'),
+                        'friends_count': tweet.get('friends_count'),
+                        'statuses_count': tweet.get('statuses_count')
+                    })
                     place = json.dumps(tweet.get('place', {}))
                     counts = json.dumps({
                         'quote_count': tweet.get('quote_count'),

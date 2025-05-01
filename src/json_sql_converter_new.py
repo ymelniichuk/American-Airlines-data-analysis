@@ -48,7 +48,7 @@ def store_tweet(cursor, tweet, file, is_original=True):
     })
 
     cursor.execute('''
-        INSERT OR REPLACE INTO tweets 
+        INSERT OR IGNORE INTO tweets 
         (created_at, tweet_id, tweet_text,
         user_id, user_screen_name, user_name, user_verified,
         retweet_count, favorite_count, reply_count, quote_count,
@@ -186,14 +186,12 @@ def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     base_dir = os.path.dirname(os.path.dirname(script_dir))
     
-    DB_PATH = os.path.join(base_dir, "JBG030-GROUP32", "fulldatasqldiff.db")
+    DB_PATH = os.path.join(base_dir, "JBG030-GROUP32", "fulldatasql.db")
     DATA_DIR = os.path.join(base_dir, "JBG030-GROUP32", "data")
     
     # Remove existing database if it exists
     if os.path.exists(DB_PATH):
         os.remove(DB_PATH)
-    if os.path.exists(os.path.join(base_dir, "JBG030-GROUP32", "fulldatasqldiff.db")):
-        os.remove(os.path.join(base_dir, "JBG030-GROUP32", "fulldatasqldiff.db"))
     
     print(f"Database path: {DB_PATH}")
     print(f"Data directory: {DATA_DIR}")

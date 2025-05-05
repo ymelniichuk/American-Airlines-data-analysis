@@ -17,7 +17,7 @@ import os
 import sqlite3
 import json
 from tqdm import tqdm
-from googletrans import Translator, LANGUAGES
+import requests
 from langdetect import detect, DetectorFactory
 import time
 import asyncio
@@ -26,6 +26,7 @@ import pandas as pd
 import re
 from datetime import datetime
 import shutil # Import shutil for file copying
+import aiohttp
 
 # Set seed for consistent language detection
 DetectorFactory.seed = 0
@@ -45,6 +46,40 @@ AIRLINE_ACCOUNTS = {
     'Qantas': '218730857',
     'EtihadAirways': '45621423',
     'VirginAtlantic': '20626359'
+}
+
+LANGUAGES = {
+    'en': 'English',
+    'es': 'Spanish',
+    'fr': 'French',
+    'de': 'German',
+    'it': 'Italian',
+    'pt': 'Portuguese',
+    'nl': 'Dutch',
+    'ru': 'Russian',
+    'ja': 'Japanese',
+    'ko': 'Korean',
+    'zh': 'Chinese',
+    'ar': 'Arabic',
+    'hi': 'Hindi',
+    'id': 'Indonesian',
+    'tr': 'Turkish',
+    'pl': 'Polish',
+    'th': 'Thai',
+    'vi': 'Vietnamese',
+    'sv': 'Swedish',
+    'da': 'Danish',
+    'fi': 'Finnish',
+    'no': 'Norwegian',
+    'cs': 'Czech',
+    'el': 'Greek',
+    'he': 'Hebrew',
+    'ro': 'Romanian',
+    'hu': 'Hungarian',
+    'uk': 'Ukrainian',
+    'bn': 'Bengali',
+    'fa': 'Persian',
+    'in': 'Indonesian'  # Special case mapping
 }
 
 # --- Database Structure and Initial Cleaning ---
@@ -501,107 +536,60 @@ def clean_tweet_data(db_path: str):
 # --- Language Detection and Translation ---
 
 def ensure_language_column(db_path):
-    """Ensure the language and translation columns exist and language is populated"""
+    """Ensure the language and translation columns exist and populate from tweet_details"""
     conn = None
     try:
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
-        updated_schema = False
-
+        
+        # Add columns if needed
         cursor.execute("PRAGMA table_info(tweets)")
         columns = [col[1] for col in cursor.fetchall()]
-
+        
         if 'lang' not in columns:
             print("Adding 'lang' column...")
             cursor.execute("ALTER TABLE tweets ADD COLUMN lang TEXT")
-            updated_schema = True
         if 'translation' not in columns:
             print("Adding 'translation' column...")
             cursor.execute("ALTER TABLE tweets ADD COLUMN translation TEXT")
-            updated_schema = True
+        conn.commit()
 
-        if updated_schema:
-            conn.commit()
-            print("Schema updated with lang/translation columns.")
-            # Re-fetch columns if needed, though not strictly necessary here
-            # cursor.execute("PRAGMA table_info(tweets)")
-            # columns = [col[1] for col in cursor.fetchall()]
+        # Direct SQL update using JSON extraction with better performance
+        print("\nExtracting languages from tweet_details...")
+        
+        # Create index on tweet_details if it doesn't exist
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_tweet_details ON tweets(tweet_details)")
+        conn.commit()
 
-        # --- Language Detection Logic ---
-        cursor.execute("SELECT COUNT(*) FROM tweets WHERE lang IS NULL OR lang = '' OR lang = 'und'") # Detect null, empty, or 'und'
-        count = cursor.fetchone()[0]
-
-        if count > 0:
-            print(f"\nDetecting languages for {count:,} tweets...")
-            cursor.execute("SELECT id, tweet_text, tweet_details FROM tweets WHERE lang IS NULL OR lang = '' OR lang = 'und'")
-            tweets_to_detect = cursor.fetchall()
-
-            batch_size = 1000
-            pbar = tqdm(total=len(tweets_to_detect), desc="Detecting languages")
-            updates = []
-
-            for tweet_id, tweet_text, tweet_details in tweets_to_detect:
-                lang = 'und' # Default to undetermined
-                try:
-                    # 1. Try language from tweet_details JSON
-                    json_lang = None
-                    try:
-                        if tweet_details:
-                            details = json.loads(tweet_details)
-                            json_lang = details.get('lang')
-                    except (json.JSONDecodeError, TypeError): pass
-
-                    if json_lang and json_lang != 'und':
-                        lang = json_lang
-                    else:
-                        # 2. If no valid JSON lang, detect from text (if valid)
-                        if tweet_text and isinstance(tweet_text, str) and len(tweet_text.strip()) >= 10: # Min length
-                            try:
-                                lang = detect(tweet_text)
-                            except Exception: # langdetect error
-                                lang = 'und'
-                        else: # Invalid or short text
-                            lang = 'und'
-
-                    updates.append((lang, tweet_id))
-
-                except Exception as e:
-                    print(f"\nError processing language for tweet {tweet_id}: {e}")
-                    updates.append(('und', tweet_id)) # Mark as undetermined on error
-
-                if len(updates) >= batch_size:
-                    try:
-                        cursor.executemany("UPDATE tweets SET lang = ? WHERE id = ?", updates)
-                        conn.commit()
-                        pbar.update(len(updates))
-                        updates = []
-                    except sqlite3.Error as db_err:
-                        print(f"\nDatabase error during language update batch: {db_err}")
-                        conn.rollback()
-
-            # Process remaining updates
-            if updates:
-                try:
-                    cursor.executemany("UPDATE tweets SET lang = ? WHERE id = ?", updates)
-                    conn.commit()
-                    pbar.update(len(updates))
-                except sqlite3.Error as db_err:
-                    print(f"\nDatabase error during final language update batch: {db_err}")
-                    conn.rollback()
-            pbar.close()
-            print("Language detection complete.")
-        else:
-            print("\nNo tweets require language detection.")
-
-        return True # Indicate success
+        # Process in smaller batches to avoid memory issues
+        cursor.execute("""
+            UPDATE tweets
+            SET lang = CASE 
+                WHEN json_valid(tweet_details) 
+                AND json_extract(tweet_details, '$.lang') IS NOT NULL 
+                AND json_extract(tweet_details, '$.lang') != '' 
+                THEN lower(json_extract(tweet_details, '$.lang'))
+                ELSE 'und'
+            END
+            WHERE lang IS NULL OR lang = '' OR lang = 'und'
+        """)
+        
+        updated_rows = cursor.rowcount
+        conn.commit()
+        
+        # Drop the temporary index
+        cursor.execute("DROP INDEX IF EXISTS idx_tweet_details")
+        conn.commit()
+        
+        print(f"Language extraction complete. Updated {updated_rows:,} tweets.")
+        return True
 
     except Exception as e:
         print(f"Error in ensure_language_column: {traceback.format_exc()}")
-        return False # Indicate failure
+        return False
     finally:
         if conn:
             conn.close()
-
 
 def group_tweets_by_language(db_path):
     """Group tweets by language status with detailed categorization"""
@@ -662,142 +650,185 @@ def group_tweets_by_language(db_path):
         print("=" * 60)
 
     except Exception as e:
-         print(f"Error grouping tweets by language: {traceback.format_exc()}")
+        print(f"Error grouping tweets by language: {traceback.format_exc()}")
     finally:
         if conn:
             conn.close()
 
+async def translate_single_tweet(session, tweet, url, headers):
+    """Translate a single tweet using the API, following QuickTest.py approach"""
+    try:
+        # Create payload exactly like QuickTest.py
+        payload = {
+            "q": tweet['text'],
+            "source": 'id' if tweet['lang'] == 'in' else tweet['lang'],
+            "target": "en"
+        }
+        
+        async with session.post(url, json=payload, headers=headers, timeout=30) as response:
+            if response.status == 200:
+                result = await response.json()
+                if isinstance(result, dict) and 'translatedText' in result:
+                    return result['translatedText']
+            else:
+                error_text = await response.text()
+                print(f"\nTranslation failed for tweet {tweet['id']}: {error_text[:100]}")
+                return f"ERROR: API Status {response.status}"
+                
+    except asyncio.TimeoutError:
+        return "ERROR: Request timeout"
+    except Exception as e:
+        return f"ERROR: {str(e)[:100]}"
+    
+    return "ERROR: Unknown translation error"
 
-async def translate_with_language_validation(db_path, target_lang='en', batch_size=100):
-    """Translate tweets with valid language detection and store in 'translation' column using batching."""
-    conn = None
-    translator = Translator() # Initialize translator once
-    total_translated_in_run = 0
-    processed_ids = set() # Keep track of IDs processed in this run to avoid infinite loops on error
-
+async def translate_concurrent(db_path, target_lang='en', concurrent_requests=5):
+    """Translate tweets using multiple concurrent requests"""
+    print("\nStarting concurrent translation process...")
+    url = "https://translate.thorvaldrovers.com/translate"
+    headers = {"Content-Type": "application/json"}
+    total_translated = 0
+    
     try:
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
-
-        cursor.execute("PRAGMA table_info(tweets)")
-        columns = [col[1] for col in cursor.fetchall()]
-        if not all(col in columns for col in ['id', 'tweet_text', 'lang', 'translation']):
-             print("Error: Missing required columns (id, tweet_text, lang, translation). Skipping translation.")
-             return 0
-
-        while True: # Keep processing batches until no more are found
-            # Select a batch of tweets needing translation
-            query = f"""
-                SELECT id, tweet_text, lang
-                FROM tweets
-                WHERE lang IS NOT NULL
-                AND lang NOT IN ('', 'und', ?) -- Exclude empty, und, and target_lang
-                AND translation IS NULL
-                LIMIT ?
-            """
-            # Filter out IDs already processed in this run to prevent loops if errors occur
-            # This requires fetching more than batch_size initially if many errors happen
-            cursor.execute(query, (target_lang, batch_size * 2)) # Fetch a bit more to ensure we get a full batch if some are skipped
-
-            tweets_to_process = []
-            all_fetched = cursor.fetchall()
-            if not all_fetched:
-                 print("\nNo more translatable tweets found.")
-                 break # Exit the while loop if no tweets are fetched
-
-            for tweet_id, text, lang in all_fetched:
-                 if tweet_id not in processed_ids:
-                     tweets_to_process.append({'id': tweet_id, 'text': text, 'lang': lang})
-                     processed_ids.add(tweet_id)
-                     if len(tweets_to_process) >= batch_size:
-                         break # Got a full batch
-
-            if not tweets_to_process:
-                print("\nNo new translatable tweets found in this pass.")
-                break # Exit if all fetched tweets were already processed (due to errors)
-
-            print(f"\nAttempting to translate batch of {len(tweets_to_process)} tweets to {LANGUAGES.get(target_lang, target_lang)}...")
-
-            texts_to_translate = [tweet['text'] for tweet in tweets_to_process]
-            source_langs = [('id' if tweet['lang'] == 'in' else tweet['lang']) for tweet in tweets_to_process] # Handle 'in' mapping
-
-            translated_batch = []
-            try:
-                # *** Perform batch translation ***
-                # Note: Translating mixed source languages in one batch might be less reliable with googletrans.
-                # It might be better to group by source_lang first if issues arise.
-                # For simplicity, we try translating them together here.
-                # If the source_lang list causes issues, remove src=source_langs[0] or group batches by lang.
-                translations = await translator.translate(texts_to_translate, dest=target_lang) # Removed src=source_langs[0] for auto-detect or mixed
-                translated_batch = list(translations) # Ensure it's a list
-
-                # Add a delay *after* the batch request
-                await asyncio.sleep(1.0) # Sleep once per batch (adjust as needed)
-
-            except Exception as e:
-                print(f"\n--- ERROR during batch translation request ---")
-                print(f"Error: {type(e).__name__}: {e}")
-                print("Marking batch items as failed and continuing...")
-                print("-----------------------------------------")
-                # Mark all items in this batch as failed in DB
-                for tweet in tweets_to_process:
+        
+        # Get count of tweets needing translation
+        cursor.execute("""
+            SELECT COUNT(*) FROM tweets
+            WHERE lang != ? 
+            AND lang != 'und'
+            AND (translation IS NULL OR translation LIKE 'ERROR:%')
+        """, (target_lang,))
+        total_to_translate = cursor.fetchone()[0]
+        
+        if total_to_translate == 0:
+            print("No tweets require translation")
+            return 0
+            
+        print(f"\nFound {total_to_translate:,} tweets to translate")
+        print(f"Using {concurrent_requests} concurrent connections")
+        
+        # Create connection pool
+        conn_pool = []
+        for i in range(concurrent_requests):
+            conn_pool.append(sqlite3.connect(db_path))
+        
+        async def process_tweet_chunk(chunk_id, chunk_conn):
+            """Process a chunk of tweets with its own connection"""
+            chunk_cursor = chunk_conn.cursor()
+            async with aiohttp.ClientSession() as session:
+                while True:
+                    # Get next tweet for this worker, excluding previously failed ones
+                    chunk_cursor.execute("""
+                        SELECT id, tweet_text as text, lang
+                        FROM tweets
+                        WHERE lang != ?
+                        AND lang != 'und'
+                        AND (translation IS NULL 
+                            OR (translation LIKE 'ERROR:%' 
+                                AND translation NOT LIKE 'ERROR: Language%'))
+                        LIMIT 1
+                    """, (target_lang,))
+                    
+                    tweet = chunk_cursor.fetchone()
+                    if not tweet:
+                        break
+                        
+                    tweet_id, text, lang = tweet
+                    if not text or not isinstance(text, str):
+                        chunk_cursor.execute(
+                            "UPDATE tweets SET translation = ? WHERE id = ?",
+                            ('ERROR: Invalid text', tweet_id)
+                        )
+                        chunk_conn.commit()
+                        continue
+                    
                     try:
-                        error_message = f"TRANSLATION_FAILED_BATCH: {type(e).__name__}"
-                        cursor.execute("UPDATE tweets SET translation = ? WHERE id = ?", (error_message[:255], tweet['id']))
-                        conn.commit()
-                    except sqlite3.Error as db_err:
-                        print(f"\nDB error marking tweet {tweet['id']} as FAILED: {db_err}")
-                        conn.rollback()
-                continue # Skip to the next batch attempt
-
-            # Process results
-            batch_translated_count = 0
-            if len(translated_batch) == len(tweets_to_process):
-                updates = []
-                for i, translation_result in enumerate(translated_batch):
-                    tweet_id = tweets_to_process[i]['id']
-                    if translation_result and translation_result.text:
-                        updates.append((translation_result.text, tweet_id))
-                        batch_translated_count += 1
-                    else:
-                        # Handle empty translation result for this specific tweet
-                        updates.append(('TRANSLATION_EMPTY', tweet_id))
-
-                # Update database in bulk for the batch
-                try:
-                    cursor.executemany("UPDATE tweets SET translation = ? WHERE id = ?", updates)
-                    conn.commit()
-                except sqlite3.Error as db_err:
-                    print(f"\nDB error updating batch: {db_err}")
-                    conn.rollback() # Rollback failed batch update
-            else:
-                 print(f"\nWarning: Mismatch between requested ({len(tweets_to_process)}) and received ({len(translated_batch)}) translations.")
-                 # Mark these as failed to avoid retrying
-                 for tweet in tweets_to_process:
-                    try:
-                        cursor.execute("UPDATE tweets SET translation = 'TRANSLATION_FAILED_MISMATCH' WHERE id = ?", (tweet['id'],))
-                        conn.commit()
-                    except sqlite3.Error as db_err:
-                        print(f"\nDB error marking tweet {tweet['id']} as MISMATCH: {db_err}")
-                        conn.rollback()
-
-
-            total_translated_in_run += batch_translated_count
-            print(f"Batch complete. Successfully translated in batch: {batch_translated_count}")
-
-            # Optional: Add a small delay even if the main one is after the request
-            # await asyncio.sleep(0.1)
-
-        print(f"\nTranslation process finished. Total successfully translated in this run: {total_translated_in_run}")
-        return total_translated_in_run
-
+                        # Prepare request
+                        payload = {
+                            "q": text,
+                            "source": 'id' if lang == 'in' else lang,
+                            "target": target_lang
+                        }
+                        
+                        async with session.post(url, json=payload, headers=headers, timeout=30) as response:
+                            if response.status == 200:
+                                result = await response.json()
+                                if isinstance(result, dict) and 'translatedText' in result:
+                                    translation = result['translatedText']
+                                    chunk_cursor.execute(
+                                        "UPDATE tweets SET translation = ? WHERE id = ?",
+                                        (translation, tweet_id)
+                                    )
+                                    chunk_conn.commit()
+                                    nonlocal total_translated
+                                    total_translated += 1
+                            else:
+                                error_text = await response.text()
+                                if 'is not supported' in error_text:
+                                    # Mark unsupported language error differently so we don't retry
+                                    chunk_cursor.execute(
+                                        "UPDATE tweets SET translation = ? WHERE id = ?",
+                                        (f'ERROR: Language {lang} not supported', tweet_id)
+                                    )
+                                else:
+                                    chunk_cursor.execute(
+                                        "UPDATE tweets SET translation = ? WHERE id = ?",
+                                        (f'ERROR: API Status {response.status}', tweet_id)
+                                    )
+                                chunk_conn.commit()
+                                print(f"\nTranslation failed for tweet {tweet_id}: {error_text[:100]}")
+                        
+                        # Small delay between requests per worker
+                        await asyncio.sleep(0.1)
+                        
+                    except Exception as e:
+                        print(f"\nError processing tweet {tweet_id}: {str(e)}")
+                        chunk_cursor.execute(
+                            "UPDATE tweets SET translation = ? WHERE id = ?",
+                            (f'ERROR: {str(e)[:100]}', tweet_id)
+                        )
+                        chunk_conn.commit()
+        
+        # Create progress bar
+        with tqdm(total=total_to_translate, desc="Translating tweets") as pbar:
+            last_count = 0
+            
+            # Start concurrent workers
+            workers = []
+            for i in range(concurrent_requests):
+                workers.append(asyncio.create_task(process_tweet_chunk(i, conn_pool[i])))
+            
+            # Monitor progress while workers are running
+            while any(not w.done() for w in workers):
+                await asyncio.sleep(0.1)
+                progress = total_translated - last_count
+                if progress > 0:
+                    pbar.update(progress)
+                    pbar.set_postfix({'Success': f'{(total_translated/pbar.n)*100:.1f}%'})
+                    last_count = total_translated
+            
+            # Wait for all workers to complete
+            await asyncio.gather(*workers)
+            
+            # Update final progress
+            final_progress = total_translated - last_count
+            if final_progress > 0:
+                pbar.update(final_progress)
+        
+        print(f"\nTranslation complete. Successfully translated {total_translated:,} tweets")
+        return total_translated
+        
     except Exception as e:
-        print(f"Major error in translate_with_language_validation: {traceback.format_exc()}")
-        return total_translated_in_run # Return count achieved so far
+        print(f"Error in concurrent translation process: {traceback.format_exc()}")
+        return total_translated
     finally:
+        # Close all connections
+        for conn in conn_pool:
+            conn.close()
         if conn:
             conn.close()
-
 
 def display_translation_samples(db_path, target_lang='en', limit=5):
     """Display sample translations stored in the 'translation' column"""
@@ -806,7 +837,6 @@ def display_translation_samples(db_path, target_lang='en', limit=5):
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
 
-        # Check required columns exist
         cursor.execute("PRAGMA table_info(tweets)")
         columns = [col[1] for col in cursor.fetchall()]
         if not all(col in columns for col in ['id', 'tweet_text', 'lang', 'translation']):
@@ -816,22 +846,25 @@ def display_translation_samples(db_path, target_lang='en', limit=5):
         query = """
             SELECT id, tweet_text, lang, translation
             FROM tweets
-            WHERE translation IS NOT NULL AND lang != ?
+            WHERE translation IS NOT NULL 
+            AND lang != ? 
+            AND translation NOT LIKE 'TRANSLATION_FAILED%'
+            AND translation != 'TRANSLATION_EMPTY'
             LIMIT ?
         """
         cursor.execute(query, (target_lang, limit))
         results = cursor.fetchall()
 
         if not results:
-            print(f"\nNo translated tweet samples found (where original lang != {target_lang}).")
+            print(f"\nNo successful translations found (where original lang != {target_lang}).")
             return
 
         print(f"\n--- Sample Translations (Original Lang != {target_lang}) ---")
         print("=" * 100)
         for tweet_id, original_text, original_lang, translated_text in results:
-            print(f"ID: {tweet_id} | Original ({LANGUAGES.get(original_lang, original_lang)}):")
+            print(f"ID: {tweet_id} | Original ({original_lang}):")
             print(original_text)
-            print(f"\nTranslation ({LANGUAGES.get(target_lang, target_lang)}):")
+            print(f"\nTranslation ({target_lang}):")
             print(translated_text)
             print("-" * 100)
         print("=" * 100)
@@ -842,76 +875,177 @@ def display_translation_samples(db_path, target_lang='en', limit=5):
         if conn:
             conn.close()
 
-# --- Main Execution Logic ---
+def get_processing_status(db_path):
+    """Check which processing steps have been completed"""
+    conn = None
+    try:
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
+        
+        status = {
+            'columns_cleaned': False,
+            'duplicates_removed': False,
+            'text_cleaned': False,
+            'language_detected': False,
+            'translations_completed': False
+        }
+        
+        # Check checkpoint table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS cleaning_checkpoints (
+                operation TEXT PRIMARY KEY,
+                status TEXT,
+                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                extra_data TEXT
+            )
+        """)
+        
+        # Get all completed checkpoints
+        cursor.execute("SELECT operation FROM cleaning_checkpoints WHERE status = 'completed'")
+        completed = [row[0] for row in cursor.fetchall()]
+        
+        # Update status based on checkpoints
+        status['columns_cleaned'] = 'columns_cleaned' in completed
+        status['duplicates_removed'] = 'duplicates_removed' in completed
+        status['text_cleaned'] = 'text_cleaned' in completed
+        status['language_detected'] = 'language_detected' in completed
+        status['translations_completed'] = 'translations_completed' in completed
+            
+        return status
+
+    except Exception as e:
+        print(f"Error checking processing status: {traceback.format_exc()}")
+        return None
+    finally:
+        if conn:
+            conn.close()
+
+def manage_checkpoint(db_path, operation, status=None, extra_data=None):
+    """
+    Manage checkpoint state for data cleaning operations.
+    Args:
+        db_path: Path to the database
+        operation: Name of the operation (e.g., 'duplicate_removal', 'translation')
+        status: Status to set (None to read current status)
+        extra_data: Additional data to store with the checkpoint
+    Returns:
+        Current checkpoint data if status=None, otherwise True/False for success
+    """
+    conn = None
+    try:
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
+
+        # Create checkpoint table if it doesn't exist
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS cleaning_checkpoints (
+                operation TEXT PRIMARY KEY,
+                status TEXT,
+                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                extra_data TEXT
+            )
+        """)
+        conn.commit()
+
+        if status is None:
+            # Read checkpoint
+            cursor.execute(
+                "SELECT status, extra_data FROM cleaning_checkpoints WHERE operation = ?",
+                (operation,)
+            )
+            result = cursor.fetchone()
+            return {
+                'status': result[0] if result else None,
+                'extra_data': json.loads(result[1]) if result and result[1] else None
+            }
+        else:
+            # Update checkpoint
+            cursor.execute("""
+                INSERT OR REPLACE INTO cleaning_checkpoints 
+                (operation, status, timestamp, extra_data)
+                VALUES (?, ?, CURRENT_TIMESTAMP, ?)
+            """, (
+                operation,
+                status,
+                json.dumps(extra_data) if extra_data else None
+            ))
+            conn.commit()
+            return True
+
+    except Exception as e:
+        print(f"Error managing checkpoint for {operation}: {str(e)}")
+        return False if status else None
+    finally:
+        if conn:
+            conn.close()
 
 async def main():
-    # Define Original and Output Database Paths
-    script_dir = os.path.dirname(__file__)
-    base_dir = os.path.dirname(script_dir)
-    original_db_path = os.path.join(base_dir, "notebooks", "fulldatasql.db")
-    output_db_path = os.path.join(base_dir, "notebooks", "fulldatasql_cleaned.db") # New output file name
-
-    # Verify original database exists
-    if not os.path.exists(original_db_path):
-        print(f"Error: Original database not found at {original_db_path}")
+    """Main execution function with checkpoint support"""
+    DB_PATH = "fulldatasql.db"
+    if not os.path.exists(DB_PATH):
+        print(f"Error: Database not found at {DB_PATH}")
         return
-
-    # --- Copy the database before cleaning ---
+    
+    print(f"\nDatabase: {DB_PATH}")
+    print(f"Size: {os.path.getsize(DB_PATH)/(1024*1024):.2f} MB")
+    
     try:
-        print(f"\nCopying '{original_db_path}' to '{output_db_path}'...")
-        shutil.copy2(original_db_path, output_db_path) # copy2 preserves metadata
-        print("Database copied successfully.")
+        # Check current processing status
+        status = get_processing_status(DB_PATH)
+        if not status:
+            print("Error: Could not determine processing status")
+            return
+
+        print("\nCurrent Processing Status:")
+        print("="*50)
+        for step, completed in status.items():
+            print(f"{step.replace('_', ' ').title():.<40} {'✓' if completed else '⨯'}")
+        print("="*50)
+        
+        # Execute steps that haven't been completed
+        if not status['columns_cleaned']:
+            print("\nRemoving unnecessary columns...")
+            if remove_columns(DB_PATH, ['user_name']):
+                manage_checkpoint(DB_PATH, 'columns_cleaned', 'completed')
+        
+        if not status['duplicates_removed']:
+            print("\nRemoving duplicates...")
+            stats = remove_duplicates_with_stats(DB_PATH)
+            if stats:
+                manage_checkpoint(DB_PATH, 'duplicates_removed', 'completed', 
+                               {'original': stats[0], 'final': stats[1], 'removed': stats[2]})
+        
+        if not status['text_cleaned']:
+            print("\nCleaning tweet text...")
+            clean_tweet_data(DB_PATH)
+            manage_checkpoint(DB_PATH, 'text_cleaned', 'completed')
+        
+        if not status['language_detected']:
+            print("\nEnsuring language detection...")
+            if ensure_language_column(DB_PATH):
+                manage_checkpoint(DB_PATH, 'language_detected', 'completed')
+            group_tweets_by_language(DB_PATH)
+        
+        if not status['translations_completed']:
+            print("\nStarting concurrent translation process...")
+            checkpoint = manage_checkpoint(DB_PATH, 'translation')
+            # Use more concurrent connections (increased from 5 to 20)
+            translated = await translate_concurrent(DB_PATH, target_lang='en', concurrent_requests=20)
+            if translated:
+                manage_checkpoint(DB_PATH, 'translations_completed', 'completed', 
+                               {'translated_count': translated})
+        
+        # Final status check
+        final_status = get_processing_status(DB_PATH)
+        print("\nFinal Processing Status:")
+        print("="*50)
+        for step, completed in final_status.items():
+            print(f"{step.replace('_', ' ').title():.<40} {'✓' if completed else '⨯'}")
+        print("="*50)
+        
     except Exception as e:
-        print(f"Error copying database: {e}")
-        return
-
-    print(f"\n--- Starting Cleaning Process on {output_db_path} ---")
-    try:
-        print(f"Initial Size (Copied DB): {os.path.getsize(output_db_path)/(1024*1024):.2f} MB")
-    except OSError as e:
-        print(f"Warning: Could not get database size - {e}")
-
-    # --- Step 1: Initial Structure Cleaning (on output DB) ---
-    print("\n--- Step 1: Column Removal ---")
-    columns_to_remove = ['user_name'] # Example: remove user_name from top level
-    remove_columns(output_db_path, columns_to_remove)
-
-    # --- Step 2: Duplicate Removal (on output DB) ---
-    print("\n--- Step 2: Duplicate Removal ---")
-    remove_duplicates_with_stats(output_db_path)
-
-    # --- Step 3: Text Cleaning, Feature Extraction, Filtering (on output DB) ---
-    print("\n--- Step 3: Text Cleaning & Filtering ---")
-    clean_tweet_data(output_db_path) # Modifies 'tweets' table in place
-
-    # --- Step 4: Language Processing (on output DB) ---
-    print("\n--- Step 4: Language Detection & Setup ---")
-    if ensure_language_column(output_db_path): # Add lang/translation cols and detect
-        group_tweets_by_language(output_db_path) # Show distribution
-
-        print("\n--- Step 5: Translation (on output DB) ---")
-        # The function now handles its own looping internally
-        total_translated = await translate_with_language_validation(output_db_path, target_lang='en', batch_size=300)
-
-        # --- Step 6: Display Results (from output DB) ---
-        print("\n--- Step 6: Display Samples ---")
-        display_translation_samples(output_db_path, target_lang='en', limit=5)
-    else:
-        print("\nSkipping language grouping, translation, and sample display due to error in language setup.")
-
-
-    print(f"\n--- Cleaning Process Finished ---")
-    print(f"Original database '{original_db_path}' remains unchanged.")
-    print(f"Cleaned database saved as '{output_db_path}'.")
-    try:
-        print(f"Final Size (Cleaned DB): {os.path.getsize(output_db_path)/(1024*1024):.2f} MB")
-    except OSError as e:
-        print(f"Warning: Could not get final database size - {e}")
-
+        print(f"\nError in main process: {traceback.format_exc()}")
 
 if __name__ == "__main__":
-    # Ensure DetectorFactory seed is set before any detection happens
-    DetectorFactory.seed = 0
-    # Run the main async function
     asyncio.run(main())
 

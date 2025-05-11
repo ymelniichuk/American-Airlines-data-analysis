@@ -386,7 +386,8 @@ def clean_tweet_data(db_path: str):
         'KLM': ['klm', '@klm'],
         'British_Airways': ['british_airways', 'britishairways', 'british airways','@britishairways', '@british_airways', 'britishair', 'british air','@britishair', '@british_air', 'british airlines', '@britishairlines', '@british_airlines'],
         'American_Air': [ 'american_airways', 'americanairways', 'american airways', '@americanairways', '@american_airways', 'american_air', 'americanair', 'american air', '@americanair', '@american_air', 'american airlines','american_airlines', '@americanairlines', '@american_airlines'],
-        'Lufthansa': ['lufthansa', '@lufthansa']
+        'Lufthansa': ['lufthansa', '@lufthansa'],
+        'AirFrance' : ['airfrance', '@airfrance']
         # Add other airlines if needed for this specific cleaning step
     }
 
@@ -982,7 +983,7 @@ def manage_checkpoint(db_path, operation, status=None, extra_data=None):
 
 async def main():
     """Main execution function with checkpoint support"""
-    DB_PATH = "/Users/marianavall/DBL Challenge/JBG030-group32/notebooks/sample.db"
+    DB_PATH = "fulldatasql.db"
     if not os.path.exists(DB_PATH):
         print(f"Error: Database not found at {DB_PATH}")
         return

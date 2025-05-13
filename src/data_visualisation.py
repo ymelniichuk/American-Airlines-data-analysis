@@ -481,6 +481,55 @@ def plot_absolute_airline_counts(original_db_path, cleaned_db_path):
         if 'orig_conn' in locals(): orig_conn.close()
         if 'clean_conn' in locals(): clean_conn.close()
 
+def plot_airline_distribution(cleaned_db_path):
+    """
+    Plot the distribution of tweets by airline based on the airline_detected column.
+    
+    Args:
+        db_path: Path to SQLite database
+    """
+    try:
+        # Connect to database
+        conn = sqlite3.connect(cleaned_db_path)
+        
+        # Query to get airline_detected counts
+        query = "SELECT airline_detected FROM tweets"
+        df = pd.read_sql_query(query, conn)
+        
+        # Count tweets by airline
+        airline_counts = df['airline_detected'].value_counts().sort_index()
+        
+        # Create visualization
+        plt.figure(figsize=(12, 6))
+        bars = plt.bar(airline_counts.index, airline_counts.values, color='#4c72b0')
+        
+        plt.title('Number of Tweets by Airline', fontsize=14, fontweight='bold')
+        plt.xlabel('Airline')
+        plt.ylabel('Number of Tweets')
+        
+        # Rotate x-axis labels if needed
+        if len(airline_counts) > 4:
+            plt.xticks(rotation=45, ha='right')
+        
+        # Add count labels on top of each bar
+        for bar in bars:
+            height = bar.get_height()
+            plt.text(bar.get_x() + bar.get_width()/2., height,
+                    f'{int(height):,}',
+                    ha='center', va='bottom')
+        
+        plt.tight_layout()
+        plt.savefig('airline_distribution.png', dpi=300)
+        plt.close()
+        
+        print("Saved airline_distribution.png")
+        
+    except Exception as e:
+        print(f"Error plotting airline distribution: {e}")
+    finally:
+        if conn:
+            conn.close()
+
 
 def main():
     # Define paths - same as in cleaning script
@@ -515,6 +564,10 @@ def main():
     # 5. Airline distribution comparison
     print("\n5. Comparing airline distributions before/after cleaning...")
     plot_absolute_airline_counts(original_db_path, cleaned_db_path)
+
+    #6. Airline distribution
+    print("\n6. Airline distribution")
+    plot_airline_distribution(cleaned_db_path)
     
 
     print("\nVisualizations saved to:", output_dir)

@@ -220,18 +220,46 @@ def remove_duplicates_with_stats(db_path):
         # Create temp table with deduplicated data
         temp_table = "tweets_dedup_" + str(int(time.time()))
 
-        # Use a single SQL statement for deduplication
-        cursor.execute(f"""
-            CREATE TABLE {temp_table} AS
-            SELECT * FROM (
-                SELECT *,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY tweet_text, user_screen_name
-                           ORDER BY created_at DESC
-                       ) AS rn
+        # Alternative deduplication logic without window functions
+        # Step 1: Create a temporary table storing rowids of tweets to keep.
+        # This identifies the rowid of the latest tweet for each (tweet_text, user_screen_name) group.
+        # Tie-breaking for identical created_at is done by MAX(rowid).
+        # Note: Column comparisons (tweet_text, user_screen_name) are case-sensitive by default in SQLite.
+        # If case-insensitivity is needed, use LOWER() on these columns in comparisons and GROUP BY.
+        sql_create_temp_ids = f"""
+            CREATE TEMP TABLE _rowids_to_keep_ AS
+            SELECT MAX(t.rowid) as id_to_keep
+            FROM tweets t
+            INNER JOIN (
+                SELECT tweet_text, user_screen_name, MAX(created_at) as max_created_at
                 FROM tweets
-            ) WHERE rn = 1
-        """)
+                GROUP BY tweet_text, user_screen_name
+            ) AS grouped_tweets
+            ON t.tweet_text = grouped_tweets.tweet_text
+            AND t.user_screen_name = grouped_tweets.user_screen_name
+            AND t.created_at = grouped_tweets.max_created_at
+            GROUP BY t.tweet_text, t.user_screen_name, t.created_at;
+        """
+        logger.info("Identifying rows to keep for deduplication (step 1/3)...")
+        cursor.execute(sql_create_temp_ids)
+        # conn.commit() # Commit for TEMP table DDL might not be strictly needed but can be good practice
+
+        # Step 2: Create the new deduplicated table using the identified rowids.
+        sql_create_dedup_table = f"""
+            CREATE TABLE {temp_table} AS
+            SELECT t.*
+            FROM tweets t
+            INNER JOIN _rowids_to_keep_ r ON t.rowid = r.id_to_keep;
+        """
+        logger.info(f"Creating deduplicated table '{temp_table}' (step 2/3)...")
+        cursor.execute(sql_create_dedup_table)
+        # conn.commit() # Commit for new table creation
+
+        # Step 3: Drop the temporary table for rowids.
+        sql_drop_temp_ids = "DROP TABLE _rowids_to_keep_;"
+        logger.info("Cleaning up temporary data (step 3/3)...")
+        cursor.execute(sql_drop_temp_ids)
+        # conn.commit() # Commit for dropping temp table
 
         # Get new count
         cursor.execute(f"SELECT COUNT(*) FROM {temp_table}")
@@ -949,6 +977,21 @@ async def main():
         group_tweets_by_language(db_path)
 
         logger.info("Tweet data processing completed successfully.")
+
+        # Step 6: Vacuum the database
+        logger.info("Vacuuming the database to reduce file size...")
+        conn = None
+        try:
+            conn = sqlite3.connect(db_path)
+            cursor = conn.cursor()
+            cursor.execute("VACUUM")
+            conn.commit()
+            logger.info("Database vacuuming completed.")
+        except Exception as e:
+            logger.error(f"Error during database vacuuming: {traceback.format_exc()}")
+        finally:
+            if conn:
+                conn.close()
 
     except Exception as e:
         logger.error(f"An error occurred during processing: {traceback.format_exc()}")

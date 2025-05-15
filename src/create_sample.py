@@ -6,8 +6,9 @@
 import sqlite3
 import os
 
-source_db = "../notebooks/fulldatasql.db"
-dest_db = "../notebooks/sample.db"
+
+source_db = "../JBG030-GROUP32/fulldatasql.db"
+dest_db = "../JBG030-GROUP32/sample.db"
 
 # Delete destination if it exists
 if os.path.exists(dest_db):

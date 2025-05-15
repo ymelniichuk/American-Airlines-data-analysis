@@ -2,6 +2,10 @@ import sqlite3
 from collections import defaultdict, deque
 import csv
 
+'''split 2 fully functional, split 1 logic still off
+split 2 = userA-airline+ (back and forth, longest convo is 11)
+split 1 = userA-B-A (simplest def of convo, still working on it, will get it to 3 users later)'''
+
 DB_PATH = "../JBG030-GROUP32/fulldatasql.db"
 AIRLINES = {"americanair", "britishairways", "klm", "lufthansa", "airfrance"}
 SPLIT2_ID_START = 1_000_000
@@ -32,7 +36,7 @@ def build_indices(tweets):
     for tweet_id, reply_to, user_id, screen_name in tweets:
         tweet_id = str(int(tweet_id))
         reply_to = str(int(reply_to)) if reply_to else None
-        id_index[tweet_id] = (reply_to, user_id, screen_name.lower())
+        id_index[tweet_id] = (reply_to, user_id, screen_name.lower() if screen_name else None)
         if reply_to:
             reply_index[reply_to].append(tweet_id)
     print(f"Built reply index: {len(reply_index)} tweets have replies.")
@@ -40,7 +44,7 @@ def build_indices(tweets):
 
 
 def is_airline(screen_name):
-    return screen_name.lower() in AIRLINES
+    return screen_name and screen_name.lower() in AIRLINES
 
 
 def assign_split2_chains(id_index, reply_index):
@@ -93,54 +97,66 @@ def assign_split2_chains(id_index, reply_index):
     return tag_map, visited
 
 
-def assign_split1_2user_tree(id_index, reply_index, already_tagged):
-    visited = set()
+def assign_split1_backtrack(cursor):
     tag_map = {}
     conv_id = 1
-    skipped = 0
+    checked = set()
 
-    for root_id in id_index:
-        root_id = str(root_id)
-        if root_id in already_tagged or root_id in visited:
+    AIRLINES = {"americanair", "britishairways", "klm", "lufthansa", "airfrance"}
+
+    cursor.execute("""
+        SELECT tweet_id, in_reply_to_status_id, user_id, user_screen_name
+        FROM tweets
+    """)
+    rows = cursor.fetchall()
+    tweets = {str(int(row[0])): row for row in rows}
+    print(f"Loaded {len(tweets)} tweets for backtracking.")
+
+    for tweet_id in tweets:
+        if tweet_id in checked:
             continue
 
-        queue = deque([(root_id, 0)])
         chain = []
         user_ids = set()
-        broken = False
+        usernames = set()
+        current_id = tweet_id
+        partial = False
 
-        while queue:
-            current_id, depth = queue.popleft()
-            current_id = str(current_id)
-
-            if current_id in visited or current_id not in id_index or current_id in already_tagged:
-                continue
-
-            reply_to, user_id, screen_name = id_index[current_id]
-            if is_airline(screen_name) or user_id is None:
-                broken = True
+        while current_id:
+            if current_id in checked:
+                break
+            if current_id not in tweets:
+                partial = True
                 break
 
-            user_ids.add(user_id)
-            if len(user_ids) > 2:
-                broken = True
+            row = tweets[current_id]
+            _, in_reply_to, user_id, screen_name = row
+            if screen_name and screen_name.lower() in AIRLINES:
+                break 
+
+            if user_id is not None:
+                user_ids.add(user_id)
+            if screen_name:
+                usernames.add(screen_name.lower())
+
+            chain.append(current_id)
+            checked.add(current_id)
+
+            if in_reply_to:
+                current_id = str(int(in_reply_to))
+            else:
                 break
 
-            visited.add(current_id)
-            chain.append((current_id, depth))
-
-            for reply_id in reply_index.get(current_id, []):
-                queue.append((str(reply_id), depth + 1))
-
-        if not broken and len(user_ids) == 2 and len(chain) >= 3:
+        if len(user_ids) == 2 and len(chain) >= 3:
+            prefix = f"1_{conv_id}_"
+            if partial:
+                prefix = f"1_{conv_id}_PARTIAL_"
+            for depth, t_id in enumerate(reversed(chain)):
+                tag_map[t_id] = f"{prefix}{depth}"
             print(f"Tagged Split 1 conv 1_{conv_id} with {len(chain)} tweets")
-            for t_id, d in chain:
-                tag_map[t_id] = f"1_{conv_id}_{d}"
             conv_id += 1
-        else:
-            skipped += 1
 
-    print(f"Split 1 finished: {conv_id - 1} conversations tagged, {skipped} skipped.")
+    print(f"Split 1 finished: {conv_id - 1} conversations tagged.")
     return tag_map
 
 
@@ -168,24 +184,25 @@ def export_tagged_conversations(cursor, output_path="tagged_conversations_origin
 
     print(f"Exported {len(rows)} tagged tweets to {output_path}")
 
+
 def main():
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
 
     add_conversation_column(cursor)
     tweets = fetch_all_tweets(cursor)
-    print(f"loaded {len(tweets)} tweets")
+    print(f"Loaded {len(tweets)} tweets")
 
     id_index, reply_index = build_indices(tweets)
 
-    print("Split 2")
+    print("\nSplit 2")
     split2_tags, split2_visited = assign_split2_chains(id_index, reply_index)
     print(f"{len(split2_tags)} tweets for Split 2")
     update_tags(cursor, split2_tags)
     conn.commit()
 
-    print("Split 1")
-    split1_tags = assign_split1_2user_tree(id_index, reply_index, split2_visited)
+    print("\nSplit 1")
+    split1_tags = assign_split1_backtrack(cursor)
     print(f"{len(split1_tags)} tweets for Split 1")
     update_tags(cursor, split1_tags)
     conn.commit()
@@ -198,4 +215,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

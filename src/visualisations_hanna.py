@@ -4,7 +4,7 @@ import json
 import matplotlib.pyplot as plt
 
 
-conn = sqlite3.connect("fulldatasql_c.db")
+conn = sqlite3.connect("fulldatasql.db")
 
 query_dates = "SELECT created_at FROM tweets"
 df_dates = pd.read_sql_query(query_dates, conn)

@@ -1,3 +1,4 @@
+
 #############
 # - Removes punctuation, extra whitespace and tweets not related to the selected airlines.
 # - Detects how much of each language was used.
@@ -218,13 +219,6 @@ def remove_duplicates_with_stats(db_path):
 
         # Create temp table with deduplicated data
         temp_table = "tweets_dedup_" + str(int(time.time()))
-
-        # Alternative deduplication logic without window functions
-        # Step 1: Create a temporary table storing rowids of tweets to keep.
-        # This identifies the rowid of the latest tweet for each (tweet_text, user_screen_name) group.
-        # Tie-breaking for identical created_at is done by MAX(rowid).
-        # Note: Column comparisons (tweet_text, user_screen_name) are case-sensitive by default in SQLite.
-        # If case-insensitivity is needed, use LOWER() on these columns in comparisons and GROUP BY.
         sql_create_temp_ids = f"""
             CREATE TEMP TABLE _rowids_to_keep_ AS
             SELECT MAX(t.rowid) as id_to_keep
@@ -299,7 +293,6 @@ def remove_duplicates_with_stats(db_path):
         if conn:
             conn.close()
 
-# --- Text Cleaning (Optimized with Chunking) ---
 
 
 
@@ -319,9 +312,6 @@ def ensure_language_column(db_path):
         if 'lang' not in columns:
             print("Adding 'lang' column...")
             cursor.execute("ALTER TABLE tweets ADD COLUMN lang TEXT")
-        if 'translation' not in columns:
-            print("Adding 'translation' column...")
-            cursor.execute("ALTER TABLE tweets ADD COLUMN translation TEXT")
         conn.commit()
 
         # Direct SQL update using JSON extraction with better performance
@@ -506,50 +496,85 @@ def clean_tweet_data(db_path: str):
     except Exception as e:
         logger.error(f"Error during tweet cleaning: {traceback.format_exc()}")
 
+
 def _process_tweet_chunk(df):
     """Process a chunk of tweets"""
     # 1. Lowercase text
     df['tweet_text_cleaned'] = df['tweet_text'].astype(str).str.lower()
+    df['user_screen_name_lower'] = df['user_screen_name'].astype(str).str.lower()
+    df['user_id_str'] = df['user_id'].astype(str)
+    # 2. Define airline patterns - now properly structured as dictionaries
+    airline_patterns = {
+        'KLM': {
+            'keywords': ['klm', '@klm', '#klm', 'klm royal dutch airlines', 'klm airlines',
+                        'klm royal dutch', 'klm air', 'klmnl', 'klm nederland'],
+            'screen_names': ['klm'],
+            'account_ids': ['56377143']
+        },
+        'British_Airways': {
+            'keywords': ['british airways', '@britishairways', '#britishairways', 'britishairways', 
+                        'british_airways', '@british_airways', 'brit airways', 'brit air', 
+                        'british airway', 'british_airways', 'british-airways', 'britishair', 
+                        'british airline', 'ba.com', '@brit_airways'],
+            'screen_names': ['britishairways'],
+            'account_ids': ['18332190']
 
-    # 2. Detect Airlines (optimized with vectorized operations)
-    airlines = {
-        'KLM': [
-            'klm', '@klm', '#klm', 'klm royal dutch airlines', 'klm airlines',
-            'klm royal dutch', 'klm air', 'klmnl', 'klm nederland'
-        ],
-        'British_Airways': [
-            'british airways', '@britishairways', '#britishairways', 'britishairways', 'british_airways',
-            '@british_airways', 'brit airways', 'brit air', 'british airway', 'british_airways',
-            'british-airways', 'britishair', 'british airline', 'ba.com', '@brit_airways'
-        ],
-        'American_Air': [
-            'american airlines', '@americanair', '@americanairlines', '#americanairlines',
-            'american_airlines', '@american_air', '@american_airlines', '#american_airlines',
-            'americanairlines', 'american_airlines', 'aa.com', 'aa airlines','american airline', 'american air', 'american-airlines'
-        ],
-        'Lufthansa': [
-            'lufthansa', '@lufthansa', '#lufthansa', 'lufthansa airlines', 'lufthansa air',
-            'deutsche lufthansa', 'lh airlines', 'lufthansa_de', 'flylufthansa'
-        ],
-        'AirFrance': [
-            'air france', 'airfrance', '@airfrance', '#airfrance', 'air france airlines',
-            'airfrancefr', 'air france fr', 'af airlines', 'flyairfrance', 'air france klm'
-        ]
+        },
+        'American_Air': {
+            'keywords': ['american airlines', '@americanair', '@americanairlines', '#americanairlines',
+                        'american_airlines', '@american_air', '@american_airlines', '#american_airlines',
+                        'americanairlines', 'american_airlines', 'aa.com', 'aa airlines',
+                        'american airline', 'american air', 'american-airlines'],
+            'screen_names': ['americanair', 'americanairlines'],
+            'account_ids': ['56377143']
+
+        },
+        'Lufthansa': {
+            'keywords': ['lufthansa', '@lufthansa', '#lufthansa', 'lufthansa airlines', 'lufthansa air',
+                        'deutsche lufthansa', 'lh airlines', 'lufthansa_de', 'flylufthansa'],
+            'screen_names': ['lufthansa'],
+            'account_ids': ['22536055']
+
+        },
+        'AirFrance': {
+            'keywords': ['air france', 'airfrance', '@airfrance', '#airfrance', 'air france airlines',
+                        'airfrancefr', 'air france fr', 'af airlines', 'flyairfrance', 'air france klm'],
+            'screen_names': ['airfrance'],
+            'account_ids': ['106062176']
+
+        }
     }
+    account_id_mapping = {account_id: airline 
+                         for airline, patterns in airline_patterns.items() 
+                         for account_id in patterns['account_ids']}
+    
+    screen_name_mapping = {screen_name: airline 
+                          for airline, patterns in airline_patterns.items() 
+                          for screen_name in patterns['screen_names']}
 
-    def detect_airline(text):
-        for airline, keywords in airlines.items():
-            if any(keyword in text for keyword in keywords):
+    def detect_airline(row):
+        # First check if screen name matches any airline
+        user_id_str = row['user_id_str']
+        if user_id_str in account_id_mapping:
+            return account_id_mapping[user_id_str]
+        
+        # SECOND: Fallback to screen name check (if IDs not available)
+        user_screen_name = row['user_screen_name_lower']
+        if user_screen_name in screen_name_mapping:
+            return screen_name_mapping[user_screen_name]
+        
+        # THIRD: Check keywords in text (for non-official tweets mentioning airlines)
+        text = row['tweet_text_cleaned']
+        for airline, patterns in airline_patterns.items():
+            if any(keyword in text for keyword in patterns['keywords']):
                 return airline
         return None
 
-    df['airline_detected'] = df['tweet_text_cleaned'].apply(detect_airline)
-
+    df['airline_detected'] = df.apply(detect_airline, axis=1)
 
     # 3. Filter relevant tweets
     df_cleaned = df[df['airline_detected'].notnull() & (df['airline_detected'] != '')].copy()
     filtered = len(df) - len(df_cleaned)
-
 
     # 4. Extract features (optimized with vectorized operations)
     df_cleaned['add'] = df_cleaned['tweet_text_cleaned'].str.findall(r'@\w+').str.join(' ')
@@ -567,8 +592,7 @@ def _process_tweet_chunk(df):
     )
 
     # Drop temporary column
-    df_cleaned.drop(columns=['tweet_text_cleaned'], inplace=True)
-
+    df_cleaned.drop(columns=['tweet_text_cleaned', 'user_screen_name_lower', 'user_id_str'], inplace=True)
     # 6. Convert 'created_at' if exists
     if 'created_at' in df_cleaned.columns:
         df_cleaned['created_at'] = pd.to_datetime(
@@ -578,279 +602,6 @@ def _process_tweet_chunk(df):
         )
 
     return df_cleaned, filtered
-
-class TranslationWorker:
-    """Handles translation tasks with connection pooling"""
-
-    def __init__(self, db_path, session):
-        self.db_path = db_path
-        self.session = session
-        self.url = "https://translate.thorvaldrovers.com/translate"
-        self.headers = {"Content-Type": "application/json"}
-
-    async def process_tweet(self, tweet_id):
-        """Process a single tweet"""
-        try:
-            # Get tweet from database
-            with sqlite3.connect(self.db_path) as conn:
-                cursor = conn.cursor()
-                cursor.execute("""
-                    SELECT tweet_text, lang FROM tweets
-                    WHERE id = ? AND (translation IS NULL OR translation LIKE 'ERROR:%')
-                """, (tweet_id,))
-                result = cursor.fetchone()
-
-                if not result:
-                    return 0  # Already processed or doesn't exist
-
-                text, lang = result
-
-                # Skip if text is invalid
-                if not text or not isinstance(text, str):
-                    cursor.execute(
-                        "UPDATE tweets SET translation = ? WHERE id = ?",
-                        ('ERROR: Invalid text', tweet_id)
-                    )
-                    conn.commit()
-                    return 0
-
-                # Prepare and send request
-                payload = {
-                    "q": text,
-                    "source": 'id' if lang == 'in' else lang,
-                    "target": 'en'
-                }
-
-                async with self.session.post(
-                    self.url,
-                    json=payload,
-                    headers=self.headers,
-                    timeout=30
-                ) as response:
-                    if response.status == 200:
-                        result = await response.json()
-                        if isinstance(result, dict) and 'translatedText' in result:
-                            translation = result['translatedText']
-                            # Update database
-                            with sqlite3.connect(self.db_path) as update_conn:
-                                update_cursor = update_conn.cursor()
-                                update_cursor.execute(
-                                    "UPDATE tweets SET translation = ? WHERE id = ?",
-                                    (translation, tweet_id)
-                                )
-                                update_conn.commit()
-                            return 1
-                    else:
-                        error_text = await response.text()
-                        error_msg = f'ERROR: API Status {response.status}'
-                        if 'is not supported' in error_text:
-                            error_msg = f'ERROR: Language {lang} not supported'
-
-                        with sqlite3.connect(self.db_path) as update_conn:
-                            update_cursor = update_conn.cursor()
-                            update_cursor.execute(
-                                "UPDATE tweets SET translation = ? WHERE id = ?",
-                                (error_msg, tweet_id)
-                            )
-                            update_conn.commit()
-                        return 0
-
-        except Exception as e:
-            logger.error(f"Error processing tweet {tweet_id}: {str(e)}")
-            return 0
-
-async def translate_concurrent(db_path, target_lang='en', concurrent_requests=5):
-    """Translate tweets using multiple concurrent requests"""
-    print("\nStarting concurrent translation process...")
-    url = "https://translate.thorvaldrovers.com/translate"
-    headers = {"Content-Type": "application/json"}
-    total_translated = 0
-
-    try:
-        conn = sqlite3.connect(db_path)
-        cursor = conn.cursor()
-
-        # Get count of tweets needing translation
-        cursor.execute("""
-            SELECT COUNT(*) FROM tweets
-            WHERE lang != ?
-            AND lang != 'und'
-            AND (translation IS NULL OR translation LIKE 'ERROR:%')
-        """, (target_lang,))
-        total_to_translate = cursor.fetchone()[0]
-
-        if total_to_translate == 0:
-            print("No tweets require translation")
-            return 0
-
-        print(f"\nFound {total_to_translate:,} tweets to translate")
-        print(f"Using {concurrent_requests} concurrent connections")
-
-        # Create connection pool
-        conn_pool = []
-        for i in range(concurrent_requests):
-            conn_pool.append(sqlite3.connect(db_path))
-
-        async def process_tweet_chunk(chunk_id, chunk_conn):
-            """Process a chunk of tweets with its own connection"""
-            chunk_cursor = chunk_conn.cursor()
-            async with aiohttp.ClientSession() as session:
-                while True:
-                    # Get next tweet for this worker, excluding previously failed ones
-                    chunk_cursor.execute("""
-                        SELECT id, tweet_text as text, lang
-                        FROM tweets
-                        WHERE lang != ?
-                        AND lang != 'und'
-                        AND (translation IS NULL
-                            OR (translation LIKE 'ERROR:%'
-                                AND translation NOT LIKE 'ERROR: Language%'))
-                        LIMIT 1
-                    """, (target_lang,))
-
-                    tweet = chunk_cursor.fetchone()
-                    if not tweet:
-                        break
-
-                    tweet_id, text, lang = tweet
-                    if not text or not isinstance(text, str):
-                        chunk_cursor.execute(
-                            "UPDATE tweets SET translation = ? WHERE id = ?",
-                            ('ERROR: Invalid text', tweet_id)
-                        )
-                        chunk_conn.commit()
-                        continue
-
-                    try:
-                        # Prepare request
-                        payload = {
-                            "q": text,
-                            "source": 'id' if lang == 'in' else lang,
-                            "target": target_lang
-                        }
-
-                        async with session.post(url, json=payload, headers=headers, timeout=30) as response:
-                            if response.status == 200:
-                                result = await response.json()
-                                if isinstance(result, dict) and 'translatedText' in result:
-                                    translation = result['translatedText']
-                                    chunk_cursor.execute(
-                                        "UPDATE tweets SET translation = ? WHERE id = ?",
-                                        (translation, tweet_id)
-                                    )
-                                    chunk_conn.commit()
-                                    nonlocal total_translated
-                                    total_translated += 1
-                            else:
-                                error_text = await response.text()
-                                if 'is not supported' in error_text:
-                                    # Mark unsupported language error differently so we don't retry
-                                    chunk_cursor.execute(
-                                        "UPDATE tweets SET translation = ? WHERE id = ?",
-                                        (f'ERROR: Language {lang} not supported', tweet_id)
-                                    )
-                                else:
-                                    chunk_cursor.execute(
-                                        "UPDATE tweets SET translation = ? WHERE id = ?",
-                                        (f'ERROR: API Status {response.status}', tweet_id)
-                                    )
-                                chunk_conn.commit()
-                                print(f"\nTranslation failed for tweet {tweet_id}: {error_text[:100]}")
-
-                        # Small delay between requests per worker
-                        await asyncio.sleep(0.1)
-
-                    except Exception as e:
-                        print(f"\nError processing tweet {tweet_id}: {str(e)}")
-                        chunk_cursor.execute(
-                            "UPDATE tweets SET translation = ? WHERE id = ?",
-                            (f'ERROR: {str(e)[:100]}', tweet_id)
-                        )
-                        chunk_conn.commit()
-
-        # Create progress bar
-        with tqdm(total=total_to_translate, desc="Translating tweets") as pbar:
-            last_count = 0
-
-            # Start concurrent workers
-            workers = []
-            for i in range(concurrent_requests):
-                workers.append(asyncio.create_task(process_tweet_chunk(i, conn_pool[i])))
-
-            # Monitor progress while workers are running
-            while any(not w.done() for w in workers):
-                await asyncio.sleep(0.1)
-                progress = total_translated - last_count
-                if progress > 0:
-                    pbar.update(progress)
-                    pbar.set_postfix({'Success': f'{(total_translated/pbar.n)*100:.1f}%'})
-                    last_count = total_translated
-
-            # Wait for all workers to complete
-            await asyncio.gather(*workers)
-
-            # Update final progress
-            final_progress = total_translated - last_count
-            if final_progress > 0:
-                pbar.update(final_progress)
-
-        print(f"\nTranslation complete. Successfully translated {total_translated:,} tweets")
-        return total_translated
-
-    except Exception as e:
-        print(f"Error in concurrent translation process: {traceback.format_exc()}")
-        return total_translated
-    finally:
-        # Close all connections
-        for conn in conn_pool:
-            conn.close()
-        if conn:
-            conn.close()
-
-def display_translation_samples(db_path, target_lang='en', limit=5):
-    """Display sample translations stored in the 'translation' column"""
-    conn = None
-    try:
-        conn = sqlite3.connect(db_path)
-        cursor = conn.cursor()
-
-        cursor.execute("PRAGMA table_info(tweets)")
-        columns = [col[1] for col in cursor.fetchall()]
-        if not all(col in columns for col in ['id', 'tweet_text', 'lang', 'translation']):
-             print("Error: Missing required columns for displaying samples. Skipping.")
-             return
-
-        query = """
-            SELECT id, tweet_text, lang, translation
-            FROM tweets
-            WHERE translation IS NOT NULL
-            AND lang != ?
-            AND translation NOT LIKE 'TRANSLATION_FAILED%'
-            AND translation != 'TRANSLATION_EMPTY'
-            LIMIT ?
-        """
-        cursor.execute(query, (target_lang, limit))
-        results = cursor.fetchall()
-
-        if not results:
-            print(f"\nNo successful translations found (where original lang != {target_lang}).")
-            return
-
-        print(f"\n--- Sample Translations (Original Lang != {target_lang}) ---")
-        print("=" * 100)
-        for tweet_id, original_text, original_lang, translated_text in results:
-            print(f"ID: {tweet_id} | Original ({original_lang}):")
-            print(original_text)
-            print(f"\nTranslation ({target_lang}):")
-            print(translated_text)
-            print("-" * 100)
-        print("=" * 100)
-
-    except Exception as e:
-        print(f"Error displaying translation samples: {traceback.format_exc()}")
-    finally:
-        if conn:
-            conn.close()
 
 def get_processing_status(db_path):
     """Check which processing steps have been completed"""
@@ -886,7 +637,6 @@ def get_processing_status(db_path):
         status['duplicates_removed'] = 'duplicates_removed' in completed
         status['text_cleaned'] = 'text_cleaned' in completed
         status['language_detected'] = 'language_detected' in completed
-        status['translations_completed'] = 'translations_completed' in completed
 
         return status
 
@@ -958,7 +708,7 @@ def manage_checkpoint(db_path, operation, status=None, extra_data=None):
 # --- Main Execution (Optimized) ---
 
 async def main():
-    db_path = "../notebooks/fulldatasql_c.db"
+    db_path = "/Users/marianavall/Downloads/JBG030-group32-main 3/notebooks/sample.db"
     if not os.path.isfile(db_path):
         logger.error(f"Database file not found: {db_path}")
         return

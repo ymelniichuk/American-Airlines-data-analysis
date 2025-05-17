@@ -181,3 +181,5 @@ data/*
 #mac clutter
 .DS_Store
 
+#ignore all csvs
+*.csv

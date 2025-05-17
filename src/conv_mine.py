@@ -2,12 +2,42 @@ import sqlite3
 from collections import defaultdict, deque
 import csv
 
-'''split 2 fully functional, split 1 logic still off
-split 2 = userA-airline+ (back and forth, longest convo is 11)
-split 1 = userA-B-A (simplest def of convo, still working on it, will get it to 3 users later)'''
+'''split 2 = userA-airline+ (back and forth, longest convo is _)
+split 1 = fully adjustable, edit assign_split1_backtrack and change numbers in
+if len(user_ids) == __ and len(chain) >= __:
 
-DB_PATH = "../JBG030-GROUP32/fulldatasql.db"
-AIRLINES = {"americanair", "britishairways", "klm", "lufthansa", "airfrance"}
+TAGGING SYSTEM WORKS:
+S_ID_D
+
+S - split 1 or 2
+ID - unique ID
+D - depth of tweet in convo, parent is 0
+
+Split 2:
+1. starts from root tweets, checks in_reply_to_status_id is null or missing in id_index,
+skips tweets tweets visited already
+2. follows replies w/reply_index, builds chain w depth, tracks user id/usernames
+3. checks if 2 unique users, one is an airline
+4. tags tweets
+5. marks tweet as visited
+
+Split 1:
+1. start from every tweet in dataset
+2. backtracks upward following the in_reply_to_status_id, for each tweets collects user_id
+and screen_name. if screen_name is an ailrine, rejects entire chain. if tweet is missing within
+the branch, allows but marks it as PARTIAL at end of tag
+3. checks if chain has _ user ID (customizable number) and has >= _ tweets (customizable)
+4. Tags tweets
+5. marks tweets as checked
+
+IMPORTANT: split 2  - split 2 is forward checking. Uses forward checking b/c 
+we have clear convo structure and structure is part of definition for split 2. Direction matters.
+Split 1 - uses back tracking to get full convos regardless of where they start. Helps avoid fragmented 
+tags and gets full picture without needing a concrete structure (ex. could be A-B-C-A or B-C-A but will tag all instances)
+    '''
+
+DB_PATH = "../JBG030-GROUP32/fulldatasql_c.db"
+AIRLINES = {"americanair", "british_airways", "klm", "lufthansa", "airfrance"}
 SPLIT2_ID_START = 1_000_000
 
 
@@ -147,7 +177,7 @@ def assign_split1_backtrack(cursor):
             else:
                 break
 
-        if len(user_ids) == 2 and len(chain) >= 3:
+        if len(user_ids) == 3 and len(chain) >= 4:
             prefix = f"1_{conv_id}_"
             if partial:
                 prefix = f"1_{conv_id}_PARTIAL_"
@@ -168,7 +198,7 @@ def update_tags(cursor, tag_map):
         )
 
 
-def export_tagged_conversations(cursor, output_path="tagged_conversations_original.csv"):
+def export_tagged_conversations(cursor, output_path="tagged_conversations_new_clean.csv"):
     cursor.execute("""
         SELECT tweet_id, user_id, user_screen_name, in_reply_to_status_id, tweet_text, conversation
         FROM tweets

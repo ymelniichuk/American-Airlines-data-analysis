@@ -177,7 +177,7 @@ def assign_split1_backtrack(cursor):
             else:
                 break
 
-        if len(user_ids) == 3 and len(chain) >= 4:
+        if len(user_ids) == 2 and len(chain) >= 3:
             prefix = f"1_{conv_id}_"
             if partial:
                 prefix = f"1_{conv_id}_PARTIAL_"

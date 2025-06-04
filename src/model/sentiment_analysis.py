@@ -6,6 +6,7 @@ from tqdm import tqdm
 from torch.nn.functional import softmax
 import numpy as np
 
+
 # Load model and tokenizer
 model_name = "tabularisai/multilingual-sentiment-analysis"
 tokenizer = AutoTokenizer.from_pretrained(model_name)
@@ -50,6 +51,6 @@ for batch in tqdm(read_batches(query)):
 
     conn.commit()  # Save changes to the database
 
-print("✅ All rows processed and sentiment updated.")
+print("Sentiment is updated.")
 
 

@@ -526,14 +526,14 @@ def _process_tweet_chunk(df):
                         'americanairlines', 'american_airlines', 'aa.com', 'aa airlines',
                         'american airline', 'american air', 'american-airlines'],
             'screen_names': ['americanair', 'americanairlines'],
-            'account_ids': ['56377143']
+            'account_ids': ['22536055']
 
         },
         'Lufthansa': {
             'keywords': ['lufthansa', '@lufthansa', '#lufthansa', 'lufthansa airlines', 'lufthansa air',
                         'deutsche lufthansa', 'lh airlines', 'lufthansa_de', 'flylufthansa'],
             'screen_names': ['lufthansa'],
-            'account_ids': ['22536055']
+            'account_ids': ['124476322']
 
         },
         'AirFrance': {

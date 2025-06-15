@@ -10,6 +10,8 @@ cd JBG030-group32
 2. DOWNLOAD DATA
 File is too large for Github, so once downloaded place it into the JBG030-group32 folder. DO NOT edit the folder name, should be "data" as was when downloaded.
 
+3.
+
 Structure: 
 data -> tweets
 notebooks -> exploratory data analysis/ non-permanent

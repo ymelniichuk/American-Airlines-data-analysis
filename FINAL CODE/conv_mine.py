@@ -36,7 +36,7 @@ Split 1 - uses back tracking to get full convos regardless of where they start. 
 tags and gets full picture without needing a concrete structure (ex. could be A-B-C-A or B-C-A but will tag all instances)
     '''
 
-DB_PATH = "../JBG030-GROUP32/fulldatasql_c.db"
+DB_PATH = "../JBG030-GROUP32/fulldatasql.db"
 AIRLINES = {"americanair", "british_airways", "klm", "lufthansa", "airfrance"}
 SPLIT2_ID_START = 1_000_000
 

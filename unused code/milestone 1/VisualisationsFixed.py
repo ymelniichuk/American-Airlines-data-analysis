@@ -21,7 +21,7 @@ def get_db_stats(db_path):
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
 
-        # Get tweet count
+        # Tweet count
         cursor.execute("SELECT COUNT(*) FROM tweets")
         stats['tweet_count'] = cursor.fetchone()[0]
 
@@ -94,8 +94,6 @@ def create_analysis_visualizations(db_path, output_dir='visualizations'):
     # Create output directory if it doesn't exist
     import os
     os.makedirs(output_dir, exist_ok=True)
-
-    # Connect to database
     conn = sqlite3.connect(db_path)
 
     try:
@@ -278,6 +276,7 @@ def generate_size_comparison(original_db_path, cleaned_db_path):
     except Exception as e:
         print(f"Error generating size comparison: {e}")
 
+
 def analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir='visualizations'):
     """
     Demonstrate that removing URLs and duplicates doesn't impact analysis
@@ -297,7 +296,6 @@ def analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir='visua
         raise FileNotFoundError(f"Cleaned database not found at {cleaned_db_path}")
 
     try:
-        # Connect to both databases
         orig_conn = sqlite3.connect(original_db_path)
         clean_conn = sqlite3.connect(cleaned_db_path)
 
@@ -379,7 +377,6 @@ def plot_absolute_airline_counts(original_db_path, cleaned_db_path):
     before and after cleaning, using consistent airline detection.
     """
     try:
-        # Connect to databases
         orig_conn = sqlite3.connect(original_db_path)
         clean_conn = sqlite3.connect(cleaned_db_path)
 
@@ -420,7 +417,6 @@ def plot_absolute_airline_counts(original_db_path, cleaned_db_path):
         bars2 = plt.bar(x + width/2, counts_df['Cleaned'], width,
                        label='Cleaned', color='#ff7f0e')
 
-        # Formatting
         plt.title('Absolute Tweet Counts by Airline (Before vs After Cleaning)')
         plt.ylabel('Number of Tweets')
         plt.xticks(x, counts_df.index, rotation=45, ha='right')

@@ -9,19 +9,7 @@ import numpy as np
 from datetime import datetime
 import matplotlib.colors as mcolors
 
-#1. bar chart with length of converstaions as x-axis and sentiment in y-axis
-#2. Group them by first tweet score, and then show a mean ditribution . so if the tweets was negative, then what score did it get at the second, third tweet
-#3. Take 5 random tweets and make their distribution
-#4. Heatmap with length of tweet, starting grade of the conversation, mean of other converstaions after the first one
-#5. A graph that shows what type of sentiment airline usually send for all type of sentiment gardes out of the root tweet.
-#6. Sentiment grade of the first tweets for every airline - statistics
-#7. How many graphs starts with user_verified? - statistics
-#8. How many people per every language ( if more Spanish people —> they should employ people who speak it)
-#9. The conversations that start with user_verified (we can use gaussian filter and give a higher score since its not a robot)  and on y-axis - sentiment score and on another axis is response by airline
-#10. How does responce time affect sentiment change?
-#11. Statistics : average response time from airline through conversation
 
-# Created directory for visualizations
 VIS_DIR = "visualisations_3"
 Path(VIS_DIR).mkdir(exist_ok=True)
 
@@ -91,10 +79,7 @@ def sentiment_vs_conversation_length(db_path):
     df["depth"] = df["conversation"].str.extract(r'_(\d+)$').astype(int)
 
     # Calculate conversation length (depth + 1 to include root tweet)
-    conv_stats = df.groupby("conv_id").agg(
-        length=("depth", lambda x: x.max() + 1),
-        avg_sentiment=("sentiment", "mean")
-    ).reset_index()
+    conv_stats = df.groupby("conv_id").agg(length=("depth", lambda x: x.max() + 1),avg_sentiment=("sentiment", "mean")).reset_index()
 
     # filter for conversations with length 2-10
     conv_stats = conv_stats[conv_stats["length"].between(2, 10)]
@@ -108,8 +93,6 @@ def sentiment_vs_conversation_length(db_path):
 
     # Visualization
     plt.figure(figsize=(12, 6))
-    
-    # Plot bars - ensure all lengths 2-10 appear
     bars = plt.bar(length_stats["length"], length_stats["mean_sentiment"], color='skyblue', edgecolor='black')
 
     # Add count labels above bars (only for lengths with data)
@@ -119,10 +102,6 @@ def sentiment_vs_conversation_length(db_path):
             height = bar.get_height()
             plt.text(bar.get_x() + bar.get_width()/2., height + 0.05,
                      f'n={int(row["count"])}', ha='center', va='bottom')
-        else:
-            # For lengths with no data, add "n=0" label at the base
-            plt.text(bar.get_x() + bar.get_width()/2., 0.05,
-                     'n=0', ha='center', va='bottom', color='red')
 
     # Add conversation length labels below x-axis
     for length in range(2, 11):  
@@ -134,7 +113,6 @@ def sentiment_vs_conversation_length(db_path):
     plt.title("Average Sentiment by Conversation Length\n(Lengths 2-10)")
     plt.grid(axis='y', linestyle='--', alpha=0.7)
     plt.ylim(0, 4)
-    plt.tight_layout()
     plt.savefig(f"{VIS_DIR}/1_sentiment_vs_conversation_length.png", dpi=300, bbox_inches='tight')
     plt.close()
 
@@ -146,8 +124,6 @@ def conversation_heatmap(db_path, min_length=2, max_length=8):
     Maintains the 0-4 sentiment scale from red (0) to green (4).
     """
     conn = sqlite3.connect(db_path)
-    
-    # Get conversation data
     query = """
         SELECT conversation, sentiment
         FROM tweets
@@ -171,7 +147,7 @@ def conversation_heatmap(db_path, min_length=2, max_length=8):
     }
 
     records = []
-    for conv_id, group in df.groupby('conv_id'):
+    for conv_id, group in df.groupby('conv_id'): #group tweets and keeps tweets from min to max length
         length = len(group)
         if not (min_length <= length <= max_length):
             continue
@@ -180,7 +156,7 @@ def conversation_heatmap(db_path, min_length=2, max_length=8):
         if root.empty:
             continue
             
-        root_sent = root['sentiment'].iloc[0]
+        root_sent = root['sentiment'].iloc[0] #sentiment score of root tweets
         replies = group[group['depth'] > 0]['sentiment']
         
         if len(replies) == 0:
@@ -192,7 +168,7 @@ def conversation_heatmap(db_path, min_length=2, max_length=8):
             'root_sentiment': root_sent,
             'root_label': sentiment_labels.get(root_sent, 'Unknown'),
             'mean_reply': replies.mean()
-        })
+        }) # records for each valid conversation
 
     if not records:
         print(f"No valid conversations with {min_length}-{max_length} tweets")
@@ -216,13 +192,11 @@ def conversation_heatmap(db_path, min_length=2, max_length=8):
 
     # Create clean heatmap without values
     plt.figure(figsize=(12, 6))
-    
-    # Custom red-to-green colormap
     cmap = sns.diverging_palette(10, 130, s=80, l=55, as_cmap=True)
     
     ax = sns.heatmap(
         pivot,
-        annot=False,  # This removes all numbers from cells
+        annot=False,  
         cmap=cmap,
         vmin=0,
         vmax=4,
@@ -253,9 +227,6 @@ def conversation_heatmap(db_path, min_length=2, max_length=8):
     plt.xlabel("Total Tweets in Conversation", labelpad=10)
     plt.ylabel("Root Tweet Sentiment", labelpad=10)
     plt.xticks(rotation=0)
-    
-    plt.tight_layout()
-    
     output_path = f"{VIS_DIR}/conversation_heatmap_clean.png"
     plt.savefig(output_path, dpi=300, bbox_inches='tight')
     plt.close()
@@ -281,11 +252,16 @@ def airline_response_sentiment_stats(db_path):
 
     # Grade sentiment (same as original)
     def grade_sentiment(score):
-        if score == 0: return "Very Negative"
-        elif score == 1: return "Negative"
-        elif score == 2: return "Neutral"
-        elif score == 3: return "Positive"
-        else: return "Very Positive"  # score == 4
+        if score == 0: 
+            return "Very Negative"
+        elif score == 1: 
+            return "Negative"
+        elif score == 2: 
+            return "Neutral"
+        elif score == 3: 
+            return "Positive"
+        else: 
+            return "Very Positive"  
 
     df["sentiment_grade"] = df["sentiment"].apply(grade_sentiment)
 
@@ -320,7 +296,7 @@ def airline_response_sentiment_stats(db_path):
     )[["Very Negative", "Negative", "Neutral", "Positive", "Very Positive", "Total"]]
     
     # 2. Percentage breakdown per airline
-    percent_table = count_table.div(count_table["Total"], axis=0).mul(100).round(1)
+    percent_table = count_table.div(count_table["Total"], axis=0).mul(100).round(1) #divides each count by total count and multiplies by 100
     percent_table = percent_table.drop("Total", axis=1)
     
     # Combine into a multi-level DataFrame for clean output
@@ -334,8 +310,6 @@ def airline_response_sentiment_stats(db_path):
     
     # Sort by total responses (descending)
     result = result.sort_values(('Counts', 'Total'), ascending=False)
-    
-    # Print formatted output
     print("="*50)
     print("AIRLINE RESPONSE SENTIMENT STATISTICS")
     print("="*50)
@@ -380,26 +354,21 @@ def first_tweet_sentiment_stats_by_airline(db_path):
             return "Neutral"
         elif score == 3:
             return "Positive"
-        else:  # score == 4
+        else:  
             return "Very Positive"
 
     df["sentiment_grade"] = df["sentiment"].apply(grade_sentiment)
 
     # Calculate statistics per airline
     stats = df.groupby('airline')['sentiment'].agg(['mean', 'median', 'std', 'count'])
-    
-    # Print statistics to console
     print("\nSentiment statistics for first tweets by airline:")
     print(stats.to_string(float_format="%.2f"))
-    
     print("- Saved sentiment statistics for first tweets by airline")
 
 #8. How many people per every language ( if more Spanish people —> they should employ people who speak it)
 def customer_language_distribution(db_path):
     try:
         conn = sqlite3.connect(db_path)
-        
-
         df = pd.read_sql_query("""
             SELECT DISTINCT user_id, lang
             FROM tweets
@@ -414,7 +383,6 @@ def customer_language_distribution(db_path):
         
         # Count unique customers per language
         lang_counts = df['lang'].value_counts().nlargest(5)
-
         if len(lang_counts) == 0:
             print("Warning: No languages meet the frequency threshold")
             return
@@ -432,7 +400,6 @@ def customer_language_distribution(db_path):
         # Create vertical bar plot (x-axis = languages, y-axis = count)
         plt.figure(figsize=(10, 6))
         bars = plt.bar(lang_counts.index, lang_counts.values, color='skyblue', edgecolor='black')
-
         plt.title("Top 5 Languages Used by Unique Customers")
         plt.xlabel("Language Code")
         plt.ylabel("Number of Unique Customers")
@@ -443,13 +410,11 @@ def customer_language_distribution(db_path):
             plt.text(bar.get_x() + bar.get_width()/2, height + 2,
                      str(int(height)), ha='center', va='bottom')
 
-        plt.tight_layout()
         plt.savefig(f"{VIS_DIR}/8_customers_per_language.png", dpi=300, bbox_inches='tight')
         plt.close()
 
     except Exception as e:
         print(f"Error generating language distribution: {str(e)}")
-
 
 
 def main():

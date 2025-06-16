@@ -1,6 +1,5 @@
 import os
 import sqlite3
-import csv
 from collections import defaultdict
 from matplotlib.dates import DateFormatter
 import matplotlib.pyplot as plt
@@ -8,13 +7,11 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 import matplotlib.pyplot as plt
-import re
 
 # Define output directory
 OUTPUT_DIR = "visualisations2"
 DB_PATH = "../JBG030-GROUP32/fulldatasql_c.db"
 
-# Create output directory if it doesn't exist
 if not os.path.exists(OUTPUT_DIR):
     os.makedirs(OUTPUT_DIR)
 
@@ -33,7 +30,7 @@ def count_and_visualize_airline_conversations(DB_PATH, start_date=None, end_date
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
 
-    # 1. First find all conversations that have at least one tweet in the date range
+    #find all conversations that have at least one tweet in the date range
     base_query = """
         SELECT DISTINCT conversation 
         FROM tweets 
@@ -58,19 +55,18 @@ def count_and_visualize_airline_conversations(DB_PATH, start_date=None, end_date
         conn.close()
         return
 
-    # 2. Get all tweets for these conversations to analyze complete conversations
+    # Get all tweets for these conversations to analyze complete conversations
     query = """
         SELECT conversation, airline_detected
         FROM tweets
         WHERE conversation IN ({})
         AND airline_detected IS NOT NULL
     """.format(','.join(['?']*len(valid_conversations)))
-    
     cursor.execute(query, list(valid_conversations))
     rows = cursor.fetchall()
     conn.close()
 
-    # 3. Process conversations and count airlines
+    #Process conversations and count airlines 
     conversation_data = {}
     for conversation, airline in rows:
         if not conversation or not airline:
@@ -110,13 +106,13 @@ def count_and_visualize_airline_conversations(DB_PATH, start_date=None, end_date
         print("No valid airline conversations found")
         return
 
-    # 5. Prepare data for visualization
+    #Prepare data for visualization
     airlines = sorted(counts.keys(), key=lambda a: counts[a]['total'], reverse=True)
     total_counts = [counts[a]['total'] for a in airlines]
     split1_counts = [counts[a]['split1'] for a in airlines]
     split2_counts = [counts[a]['split2'] for a in airlines]
 
-    # Function to split long names into two lines
+    # Function to split long names into two lines for the visualisation
     def split_name(name):
         if len(name) <= 12:
             return name
@@ -127,11 +123,9 @@ def count_and_visualize_airline_conversations(DB_PATH, start_date=None, end_date
 
     display_names = [split_name(airline) for airline in airlines]
 
-    # 6. Create visualization
+    #Plots
     plt.figure(figsize=(14, 10))
     plt.rcParams['font.size'] = 10
-
-    # Add period information to title
     period_title = ""
     if start_date or end_date:
         period_title = f" (Period: {start_date if start_date else 'Start'} to {end_date if end_date else 'End'})"
@@ -176,11 +170,8 @@ def count_and_visualize_airline_conversations(DB_PATH, start_date=None, end_date
     
 
 def analyze_conversation_lengths():
-    # Connect to the database
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
-
-    # Query to get all conversation tags
     cursor.execute("""
         SELECT conversation
         FROM tweets
@@ -203,12 +194,12 @@ def analyze_conversation_lengths():
         conv_id = f"{parts[0]}_{parts[1]}"
         conversation_ids[conv_id].append(conversation_tag)
 
-    # Count lengths, excluding single-tweet conversations
+    # Count lengths, excluding single-tweet conversations 
     conversation_lengths = defaultdict(int)
     for conv_id, tags in conversation_ids.items():
         length = len(tags)
         if length <= 1:
-            continue  # Exclude conversations with only one tweet
+            continue 
         if length >= 9:
             conversation_lengths['9+'] += 1
         else:
@@ -232,21 +223,15 @@ def analyze_conversation_lengths():
         plt.text(bar.get_x() + bar.get_width()/2., height,
                  f'{height}', ha='center', va='bottom')
 
-    # Save and show
-    plt.tight_layout()
     output_path = get_output_path('conversation_length_distribution.png')
     plt.savefig(output_path, bbox_inches='tight', dpi=300)
     print(f"Visualization saved to {output_path}")
 
-    # Print statistics
+    #Calculating statistics
     total_conversations = sum(counts)
-
-    # Calculate average length manually
     avg_length = (
         sum(int(k) * conversation_lengths[str(k)] for k in range(2, 9)) +
-        sum(range(9, 100)) * conversation_lengths['9+'] / max(len(range(9, 100)), 1)  # Rough estimate
-    ) / total_conversations
-
+        sum(range(9, 100)) * conversation_lengths['9+'] / max(len(range(9, 100)), 1)) / total_conversations
     max_length = '9+'
     most_common_key = max(conversation_lengths, key=conversation_lengths.get)
     most_common_count = conversation_lengths[most_common_key]
@@ -257,14 +242,15 @@ def analyze_conversation_lengths():
     print(f"Maximum length: {max_length} tweets")
     print(f"Most common length: {most_common_key} tweets ({most_common_count} conversations)")
 
+
 def count_conversations_by_split():
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
-
     cursor.execute("SELECT conversation FROM tweets WHERE conversation IS NOT NULL")
     rows = cursor.fetchall()
     conn.close()
 
+    #Categorize conversations into 2 groups
     split1_convs = set()
     split2_convs = set()
 
@@ -291,9 +277,9 @@ def count_conversations_by_split():
         "split2": len(split2_convs)
     }
 
+
 def plot_response_patterns():
     conn = sqlite3.connect(DB_PATH)
-    
     query = """
     SELECT created_at 
     FROM tweets
@@ -334,7 +320,6 @@ def plot_response_patterns():
 
 def plot_conversation_durations_line():
     conn = sqlite3.connect(DB_PATH)
-    
     query = """
     SELECT 
         conversation, 
@@ -351,7 +336,7 @@ def plot_conversation_durations_line():
         # Filter to conversations that started between May 2019 and March 2020
         df = df[(df['start_date'] >= '2019-05-01') & (df['start_date'] <= '2020-03-31')]
 
-        # Prepare data for monthly line plot
+        # Prepare data for monthly line plot (converts dates to monthly periods)
         df['month'] = df['start_date'].dt.to_period('M').dt.to_timestamp()
         monthly_counts = df.groupby('month').size()
 
@@ -382,7 +367,7 @@ def fetch_tweet_activity():
         CREATE INDEX IF NOT EXISTS idx_reply ON tweets(in_reply_to_status_id);
         """)
         
-        # Use separate optimized queries
+        # Use separate optimized queries (non-reply tweets for each airline)
         original_query = """
         SELECT airline_detected as airline, COUNT(*) as original_tweets
         FROM tweets
@@ -391,6 +376,7 @@ def fetch_tweet_activity():
         GROUP BY airline_detected
         """
         
+        #Reply tweets for each airline
         reply_query = """
         SELECT airline_detected as airline, COUNT(*) as reply_tweets
         FROM tweets
@@ -408,10 +394,7 @@ def fetch_tweet_activity():
 
 def create_tweet_activity_chart():
     """Create grouped bar chart of original vs reply tweets."""
-    # Get data
     data = fetch_tweet_activity()
-    
-    # Set style
     sns.set_style("whitegrid")
     plt.figure(figsize=(12, 7))
     
@@ -425,7 +408,7 @@ def create_tweet_activity_chart():
         data['original_tweets'],
         width,
         label='Original Tweets',
-        color='#14289A',  # Nice blue
+        color='#14289A',  
         edgecolor='white'
     )
     
@@ -434,7 +417,7 @@ def create_tweet_activity_chart():
         data['reply_tweets'],
         width,
         label='Reply Tweets',
-        color="#00BFFF",  # Orange
+        color="#00BFFF",  
         edgecolor='white'
     )
     
@@ -457,19 +440,14 @@ def create_tweet_activity_chart():
     plt.ylabel('Number of Tweets', fontsize=12, labelpad=10)
     plt.xticks(x, data['airline'], rotation=45, ha='right')
     plt.legend(frameon=True, framealpha=1)
-    
-    # Remove top and right spines
-    sns.despine()
-    
-    # Adjust layout and save
-    plt.tight_layout()
+    sns.despine()# Remove top and right spines
     output_path = get_output_path('tweet_activity_comparison.png')
     plt.savefig(output_path, dpi=300, bbox_inches='tight')
     print(f"Saved {output_path}")
     plt.show()
 
 if __name__ == "__main__":
-    # Create output directory if it doesn't exist
+    # output directory 
     if not os.path.exists(OUTPUT_DIR):
         os.makedirs(OUTPUT_DIR)
     

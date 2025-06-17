@@ -21,7 +21,7 @@ def get_db_stats(db_path):
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
 
-        # Get tweet count
+        # Tweet count
         cursor.execute("SELECT COUNT(*) FROM tweets")
         stats['tweet_count'] = cursor.fetchone()[0]
 
@@ -94,8 +94,6 @@ def create_analysis_visualizations(db_path, output_dir='visualizations'):
     # Create output directory if it doesn't exist
     import os
     os.makedirs(output_dir, exist_ok=True)
-
-    # Connect to database
     conn = sqlite3.connect(db_path)
 
     try:
@@ -278,6 +276,7 @@ def generate_size_comparison(original_db_path, cleaned_db_path):
     except Exception as e:
         print(f"Error generating size comparison: {e}")
 
+
 def analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir='visualizations'):
     """
     Demonstrate that removing URLs and duplicates doesn't impact analysis
@@ -297,7 +296,6 @@ def analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir='visua
         raise FileNotFoundError(f"Cleaned database not found at {cleaned_db_path}")
 
     try:
-        # Connect to both databases
         orig_conn = sqlite3.connect(original_db_path)
         clean_conn = sqlite3.connect(cleaned_db_path)
 
@@ -379,7 +377,6 @@ def plot_absolute_airline_counts(original_db_path, cleaned_db_path):
     before and after cleaning, using consistent airline detection.
     """
     try:
-        # Connect to databases
         orig_conn = sqlite3.connect(original_db_path)
         clean_conn = sqlite3.connect(cleaned_db_path)
 
@@ -420,7 +417,6 @@ def plot_absolute_airline_counts(original_db_path, cleaned_db_path):
         bars2 = plt.bar(x + width/2, counts_df['Cleaned'], width,
                        label='Cleaned', color='#ff7f0e')
 
-        # Formatting
         plt.title('Absolute Tweet Counts by Airline (Before vs After Cleaning)')
         plt.ylabel('Number of Tweets')
         plt.xticks(x, counts_df.index, rotation=45, ha='right')
@@ -448,6 +444,81 @@ def plot_absolute_airline_counts(original_db_path, cleaned_db_path):
     finally:
         if 'orig_conn' in locals(): orig_conn.close()
         if 'clean_conn' in locals(): clean_conn.close()
+        
+def create_airline_tweet_distribution(cleaned_db_path, output_dir='visualizations'):
+    """
+    Detect airlines from tweet text and create distribution plot.
+    Args:
+        db_path: Path to SQLite database.
+        output_dir: Directory to save plots.
+    """
+    os.makedirs(output_dir, exist_ok=True)
+
+    # Connect to database
+    try:
+        conn = sqlite3.connect(cleaned_db_path)
+        tweets_df = pd.read_sql("SELECT tweet_text, airline_detected FROM tweets", conn)
+
+        # Use existing detection or apply detection logic
+        if 'airline_detected' in tweets_df.columns and tweets_df['airline_detected'].notnull().any():
+            tweets_df['airline'] = tweets_df['airline_detected']
+        else:
+            tweets_df['airline'] = tweets_df['tweet_text'].apply(_detect_airline_from_text)
+
+        airline_counts = tweets_df['airline'].value_counts().sort_index()
+
+        #Plotting
+        plt.figure(figsize=(12, 6))
+        plt.bar(airline_counts.index, airline_counts.values)
+        plt.title('Number of Tweets by Airline', fontsize=14, fontweight='bold')
+        plt.xlabel('Airline')
+        plt.ylabel('Number of Tweets')
+        plt.tight_layout()
+        plt.savefig(os.path.join(output_dir, 'tweets_by_airline.png'))
+        plt.close()
+
+        print("Saved tweets_by_airline.png")
+    except Exception as e:
+        print(f"Error creating airline tweet distribution: {e}")
+    finally:
+        if 'conn' in locals():
+            conn.close()
+
+def create_tweet_day_distribution(cleaned_db_path, output_dir='visualizations'):
+    """
+    Create a line plot showing the number of tweets per day of the year.
+    Args:
+        db_path: Path to SQLite database.
+        output_dir: Directory to save plot.
+    """
+    os.makedirs(output_dir, exist_ok=True)
+    
+    # Connect to database
+    try:
+        conn = sqlite3.connect(cleaned_db_path)
+        df_dates = pd.read_sql_query("SELECT created_at FROM tweets", conn)
+        df_dates['created_at'] = pd.to_datetime(df_dates['created_at'], errors='coerce')
+        df_dates = df_dates.dropna(subset=['created_at'])
+        df_dates['day_of_year'] = df_dates['created_at'].dt.dayofyear
+
+        tweet_counts = df_dates['day_of_year'].value_counts().sort_index()
+
+        #Plotting
+        plt.figure(figsize=(12, 6))
+        plt.plot(tweet_counts.index, tweet_counts.values)
+        plt.title('Number of Tweets by Day of Year', weight = 'bold')
+        plt.xlabel('Day of the year')
+        plt.ylabel('Number of Tweets')
+        plt.tight_layout()
+        plt.savefig(os.path.join(output_dir, 'tweets_by_day.png'))
+        plt.close()
+
+        print("Saved tweets_by_day.png")
+    except Exception as e:
+        print(f"Error creating tweet day distribution: {e}")
+    finally:
+        if 'conn' in locals():
+            conn.close()
 
 def _detect_airline_from_text(text):
     """Consistent airline detection method used in cleaning script"""
@@ -485,8 +556,10 @@ def main():
     # Define paths - same as in cleaning script
     script_dir = os.path.dirname(__file__)
     base_dir = os.path.dirname(script_dir)
-    original_db_path = os.path.join(base_dir, "notebooks", "fulldatasql.db")
-    cleaned_db_path = os.path.join(base_dir, "notebooks", "fulldatasql_c.db")
+    original_db_path = os.path.join(base_dir, "fulldatasql_old9m.db")
+    #cleaned_db_path = os.path.abspath(os.path.join(base_dir, "..", "JBG030-GROUP32", "fulldatasql.db"))
+    #original_db_path = os.path.abspath(os.path.join(base_dir, "..", "JBG030-GROUP32", "fulldatasql_old9m.db"))
+    cleaned_db_path = os.path.join(base_dir, "fulldatasql.db")
 
     # Create output directory for visualizations
     output_dir = os.path.join(base_dir, "visualizations")
@@ -497,23 +570,31 @@ def main():
 
     # 1. Data dropped during cleaning
     print("\n1. Analyzing data dropped during cleaning...")
-    analyze_data_dropped(original_db_path, cleaned_db_path)
+    #analyze_data_dropped(original_db_path, cleaned_db_path)
 
     # 2. Size and count comparison
     print("\n2. Comparing database sizes and tweet counts...")
-    generate_size_comparison(original_db_path, cleaned_db_path)
+    #generate_size_comparison(original_db_path, cleaned_db_path)
 
     # 3. Data quality preservation analysis
     print("\n3. Analyzing data distribution")
-    create_analysis_visualizations(cleaned_db_path, output_dir)
+    #create_analysis_visualizations(cleaned_db_path, output_dir)
 
     #4. Analysis of removed URLs and duplicates
     print("\n4.Removing URLs and duplicates that does not impact the future analysis")
-    analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir)
+    #analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir)
 
     # 5. Airline distribution comparison
     print("\n5. Comparing airline distributions before/after cleaning...")
-    plot_absolute_airline_counts(original_db_path, cleaned_db_path)
+    #plot_absolute_airline_counts(original_db_path, cleaned_db_path)
+    
+    # 6. Airline detection on cleaned data
+    print("\n6. Generating airline tweet distribution from cleaned data")
+    create_airline_tweet_distribution(cleaned_db_path, output_dir)
+
+    # 7. Tweets by day of year
+    print("\n7. Generating tweet distribution by day")
+    create_tweet_day_distribution(cleaned_db_path, output_dir)
 
 
     print("\nVisualizations saved to:", output_dir)

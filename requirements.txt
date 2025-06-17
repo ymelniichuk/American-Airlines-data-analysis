@@ -1,3 +1,23 @@
 pandas
 numpy
-matplotlib
+tqdm
+requests
+aiohttp
+asyncio
+sqlite3 
+json     
+os 
+re 
+time 
+datetime 
+shutil
+logging 
+traceback 
+concurrent.futures 
+
+# Language detection
+langdetect
+
+# Transformers for sentiment analysis
+transformers
+torch

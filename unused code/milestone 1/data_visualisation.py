@@ -535,8 +535,8 @@ def main():
     # Define paths - same as in cleaning script
     script_dir = os.path.dirname(__file__)
     base_dir = os.path.dirname(script_dir)
-    original_db_path = os.path.join(base_dir, "notebooks", "fulldatasql.db")
-    cleaned_db_path = os.path.join(base_dir, "fulldatasql.db")
+    original_db_path = os.path.join(base_dir, "fulldatasql_old9m.db")
+    cleaned_db_path = os.path.join(base_dir, "fulldatasql_c.db")
     
     # Create output directory for visualizations
     output_dir = os.path.join(base_dir, "visualizations")

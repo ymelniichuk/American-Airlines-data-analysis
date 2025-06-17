@@ -7,6 +7,14 @@ import numpy as np
 import sqlite3
 import os
 from datetime import datetime
+#Creates the Creates graphs: 
+# Absolute Tweet Counts by Airline (Before and After Cleaning
+# Text length comparison, Percentage of Tweets Containing URLs
+# Percentage of Tweets Kept vs Dropped During Cleaning
+# Reply vs Non-reply tweets
+# Top 5 Most Common Retweet Counts
+# Database Cleaning Impact: File Size and Tweet Count
+# Top 5 Most Used Languages in Tweets.
 
 # Helper function to parse original date format
 def parse_original_date(date_str):
@@ -14,16 +22,15 @@ def parse_original_date(date_str):
     try:
         return datetime.strptime(date_str, '%a %b %d %H:%M:%S +0000 %Y')
     except ValueError:
-        return pd.NaT # Return Not a Time for unparseable dates
+        return pd.NaT
 
 # Helper function to parse cleaned date format
 def parse_cleaned_date(date_str):
     """Parses date string from '2020-03-17 20:45:39+00:00' format."""
     try:
-        # Handle potential microseconds and timezone info not strictly '%Z'
         return datetime.fromisoformat(date_str.replace('Z', '+00:00') if 'Z' in date_str else date_str)
     except ValueError:
-        return pd.NaT # Return Not a Time for unparseable dates
+        return pd.NaT 
 
 
 def get_db_stats(db_path):
@@ -33,7 +40,7 @@ def get_db_stats(db_path):
     """
     stats = {
         'db_size_gb': os.path.getsize(db_path) / (1024**3),
-        'tweet_count': 0, # This will be the total count for the file
+        'tweet_count': 0, 
         'columns': []
     }
 
@@ -60,7 +67,7 @@ def get_db_stats(db_path):
 
 
 def analyze_data_dropped(original_db_path, cleaned_db_path, start_date=None, end_date=None):
-    """Analyze how much data was dropped during cleaning within a timeframe."""
+    """Analyze how much data was dropped during cleaning."""
     orig_conn = None
     clean_conn = None
     try:
@@ -70,7 +77,7 @@ def analyze_data_dropped(original_db_path, cleaned_db_path, start_date=None, end
         # Get original tweets and filter by date in Python
         orig_df = pd.read_sql("SELECT created_at FROM tweets", orig_conn)
         orig_df['created_at'] = orig_df['created_at'].apply(parse_original_date)
-        orig_df = orig_df.dropna(subset=['created_at']) # Drop rows where date parsing failed
+        orig_df = orig_df.dropna(subset=['created_at']) 
         if start_date and end_date:
             orig_df = orig_df[(orig_df['created_at'] >= start_date) & (orig_df['created_at'] <= end_date)]
         orig_count = len(orig_df)
@@ -122,7 +129,7 @@ def analyze_data_dropped(original_db_path, cleaned_db_path, start_date=None, end
 
 def create_analysis_visualizations(db_path, output_dir='visualizations', start_date=None, end_date=None):
     """
-    Create visualizations for tweet analysis based on a timeframe.
+    Create visualizations for tweet analysis.
     """
     os.makedirs(output_dir, exist_ok=True)
     conn = None
@@ -246,17 +253,16 @@ def create_analysis_visualizations(db_path, output_dir='visualizations', start_d
 
 def generate_size_comparison(original_db_path, cleaned_db_path, start_date=None, end_date=None):
     """
-    Generate comparison of total database file sizes and tweet counts within a timeframe,
-    with values above bars.
+    Generate comparison of total database file sizes and tweet counts.
     """
     orig_conn = None
     clean_conn = None
     try:
-        # Get total physical file sizes (these are NOT timeframe dependent)
+        # Get total physical file sizes
         original_size = os.path.getsize(original_db_path) / (1024**3)
         cleaned_size = os.path.getsize(cleaned_db_path) / (1024**3)
 
-        # Get tweet counts within the specified timeframe for *logical data comparison*
+        # Get tweet counts
         orig_count = 0
         clean_count = 0
 
@@ -271,7 +277,7 @@ def generate_size_comparison(original_db_path, cleaned_db_path, start_date=None,
             orig_filtered_df = orig_full_df[(orig_full_df['created_at'] >= start_date) & (orig_full_df['created_at'] <= end_date)]
             orig_count = len(orig_filtered_df)
         else:
-            orig_count = len(orig_full_df) # If no timeframe, count all tweets in original DB
+            orig_count = len(orig_full_df) 
 
         # Cleaned DB: filter in SQL directly
         clean_query = "SELECT COUNT(*) FROM tweets"
@@ -295,7 +301,7 @@ def generate_size_comparison(original_db_path, cleaned_db_path, start_date=None,
                             [original_size, cleaned_size],
                             color=['#1f77b4', '#2ca02c'])
         ax1.set_ylabel('Size (GB)')
-        ax1.set_title('Total Database File Size Comparison') # More precise title for disk size
+        ax1.set_title('Total Database File Size Comparison') 
 
         for bar in size_bars:
             height = bar.get_height()
@@ -303,14 +309,14 @@ def generate_size_comparison(original_db_path, cleaned_db_path, start_date=None,
                            f'{height:.2f} GB',
                            ha='center', va='bottom',
                            fontweight='bold')
-            if bar == size_bars[1]: # Cleaned bar
+            if bar == size_bars[1]: 
                 reduction_pct = (original_size - cleaned_size) / original_size * 100
                 ax1.text(bar.get_x() + bar.get_width()/2., height/2,
                                f'Reduction:\n{reduction_pct:.1f}%',
                                ha='center', va='center',
                                bbox=dict(facecolor='white', alpha=0.8))
 
-        # Second subplot: Tweet Count Comparison (Filtered by Timeframe)
+        # Second subplot: Tweet Count Comparison 
         original_millions = orig_count / 1_000_000
         cleaned_millions = clean_count / 1_000_000
 
@@ -318,17 +324,17 @@ def generate_size_comparison(original_db_path, cleaned_db_path, start_date=None,
                              [original_millions, cleaned_millions],
                              color=['#1f77b4', '#2ca02c'])
         ax2.set_ylabel('Number of Tweets (millions)')
-        ax2.set_title(f'Tweet Count Comparison{timeframe_title}') # Title reflects timeframe filtering
+        ax2.set_title(f'Tweet Count Comparison{timeframe_title}') 
 
         for bar in count_bars:
             height = bar.get_height()
-            # Format based on magnitude (e.g., if less than a million, show exact count)
+            # Format based on magnitude 
             display_value = f'{height:.2f}M' if abs(height) >= 1 else f'{int(height*1_000_000):,}'
             ax2.text(bar.get_x() + bar.get_width()/2., height,
                            display_value,
                            ha='center', va='bottom',
                            fontweight='bold')
-            if bar == count_bars[1]: # Cleaned bar
+            if bar == count_bars[1]: 
                 if orig_count > 0:
                     reduction_pct = (orig_count - clean_count) / orig_count * 100
                     ax2.text(bar.get_x() + bar.get_width()/2., height/2,
@@ -365,8 +371,7 @@ def generate_size_comparison(original_db_path, cleaned_db_path, start_date=None,
 
 def analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir='visualizations', start_date=None, end_date=None):
     """
-    Demonstrate that removing URLs and duplicates doesn't impact analysis
-    within a specified timeframe.
+    Demonstrate that removing URLs and duplicates doesn't impact analysis.
     """
     os.makedirs(output_dir, exist_ok=True)
 
@@ -381,8 +386,8 @@ def analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir='visua
         orig_conn = sqlite3.connect(original_db_path)
         clean_conn = sqlite3.connect(cleaned_db_path)
 
-        # Sample data from both databases within timeframe
-        sample_size = 10000 # Still sample for performance if dataset is huge
+        # Sample data from both databases 
+        sample_size = 10000 
 
         # Original DB: Fetch all and filter in Python
         orig_full_df = pd.read_sql(f"SELECT tweet_text, created_at FROM tweets", orig_conn)
@@ -392,7 +397,6 @@ def analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir='visua
             orig_sample = orig_full_df[(orig_full_df['created_at'] >= start_date) & (orig_full_df['created_at'] <= end_date)]
         else:
             orig_sample = orig_full_df
-        # If the filtered data is still too large, sample it
         if len(orig_sample) > sample_size:
             orig_sample = orig_sample.sample(n=sample_size, random_state=42)
 
@@ -404,12 +408,7 @@ def analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir='visua
         
         # Apply limit after filtering if the query is not already fetching limited data for the timeframe
         clean_query = clean_query_template
-        # Only add LIMIT if we are not already getting a specific date range that might be small
-        # For very large datasets, you might add LIMIT {sample_size} here, but ensure it's representative
-        # For simplicity, if a date range is given, we assume it's specific enough.
-        
         clean_sample = pd.read_sql(clean_query, clean_conn)
-        # If the filtered data is still too large after initial limit, sample it
         if len(clean_sample) > sample_size:
             clean_sample = clean_sample.sample(n=sample_size, random_state=42)
 
@@ -495,7 +494,7 @@ def plot_absolute_airline_counts(original_db_path, cleaned_db_path, start_date=N
         orig_conn = sqlite3.connect(original_db_path)
         clean_conn = sqlite3.connect(cleaned_db_path)
 
-        # Get tweets from both databases, filtering by date
+        # Get tweets from both databases
         # Original DB: fetch all and filter in Python
         orig_full_tweets = pd.read_sql("SELECT tweet_text, created_at FROM tweets", orig_conn)
         orig_full_tweets['created_at'] = orig_full_tweets['created_at'].apply(parse_original_date)
@@ -518,13 +517,13 @@ def plot_absolute_airline_counts(original_db_path, cleaned_db_path, start_date=N
         # Detect airlines using same method for original tweets
         orig_tweets['airline'] = orig_tweets['tweet_text'].apply(_detect_airline_from_text)
         
-        # For cleaned tweets, use the pre-detected airlines if available, else re-detect
+        # For cleaned tweets, use the pre-detected airlines
         if 'airline_detected' in clean_tweets.columns:
             clean_tweets['airline'] = clean_tweets['airline_detected']
         else:
             clean_tweets['airline'] = clean_tweets['tweet_text'].apply(_detect_airline_from_text)
 
-        # Get counts, dropping None/NaN airlines
+        # Get counts
         orig_counts = orig_tweets['airline'].dropna().value_counts()
         clean_counts = clean_tweets['airline'].dropna().value_counts()
 
@@ -532,14 +531,14 @@ def plot_absolute_airline_counts(original_db_path, cleaned_db_path, start_date=N
             print("No airlines detected in the specified timeframe. Skipping plot.")
             return None
 
-        # Combine counts into DataFrame, handling cases where an airline might exist in one but not the other
+        # Combine counts into DataFrame
         all_airlines = pd.Index(orig_counts.index.tolist() + clean_counts.index.tolist()).unique()
         counts_df = pd.DataFrame(index=all_airlines)
         counts_df['Original'] = orig_counts
         counts_df['Cleaned'] = clean_counts
-        counts_df = counts_df.fillna(0) # Fill NaN with 0 for airlines not present in both
+        counts_df = counts_df.fillna(0) 
 
-        # Sort by original counts (descending)
+        # Sort by original counts
         counts_df = counts_df.sort_values('Original', ascending=False)
 
         # Plot
@@ -564,7 +563,7 @@ def plot_absolute_airline_counts(original_db_path, cleaned_db_path, start_date=N
         for bars in [bars1, bars2]:
             for bar in bars:
                 height = bar.get_height()
-                if height > 0: # Only label if count is greater than 0
+                if height > 0:
                     plt.text(bar.get_x() + bar.get_width()/2, height,
                              f'{int(height):,}',
                              ha='center', va='bottom', fontsize=9)
@@ -684,17 +683,15 @@ def plot_airline_distribution(cleaned_db_path, start_date=None, end_date=None):
            conn.close()
 
 def main():
-    # Define paths - same as in cleaning script
+    # Define paths 
     script_dir = os.path.dirname(__file__)
     base_dir = os.path.dirname(script_dir)
     original_db_path = os.path.join(base_dir, "fulldatasql_old9m.db")
     cleaned_db_path = os.path.join(base_dir, "fulldatasql.db")
 
     # Set your desired timeframe here ---
-    # To run on ALL data, set start_date_str and end_date_str to None
-    start_date_str = None  # Example: January 1, 2020, 12:00 AM
-    end_date_str = None    # Example: March 31, 2020, 11:59 PM
-
+    start_date_str = None  
+    end_date_str = None    
     # Convert to datetime objects for comparison
     start_date = None
     end_date = None
@@ -709,34 +706,33 @@ def main():
     # Create output directory for visualizations
     output_dir = os.path.join(base_dir, "visualizations")
     os.makedirs(output_dir, exist_ok=True)
-    os.chdir(output_dir) # Change working directory to save plots there
-
+    os.chdir(output_dir) 
     if start_date_str and end_date_str:
         print(f"Generating visualizations for the timeframe: {start_date_str} to {end_date_str}...")
     else:
         print("Generating visualizations for ALL data...")
 
-    # 1. Data dropped during cleaning (pie chart reflects counts within timeframe)
+    # 1. Data dropped during cleaning
     print("\n1. Analyzing data dropped during cleaning...")
     analyze_data_dropped(original_db_path, cleaned_db_path, start_date, end_date)
 
-    # 2. Size and count comparison (physical size is total, count is timeframe-filtered)
+    # 2. Size and count comparison
     print("\n2. Comparing database sizes and tweet counts...")
     generate_size_comparison(original_db_path, cleaned_db_path, start_date, end_date)
 
-    # 3. Data quality preservation analysis (visualizations on cleaned data, filtered by timeframe)
+    # 3. Data quality preservation analysis
     print("\n3. Analyzing data distribution within the timeframe...")
     create_analysis_visualizations(cleaned_db_path, output_dir, start_date, end_date)
 
-    # 4. Analysis of removed URLs and duplicates (impact of cleaning on content characteristics, filtered by timeframe)
+    # 4. Analysis of removed URLs and duplicates 
     print("\n4. Analyzing impact of URL and duplicate removal on content characteristics within the timeframe...")
     analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir, start_date, end_date)
 
-    # 5. Airline distribution comparison (filtered by timeframe)
+    # 5. Airline distribution comparison 
     print("\n5. Comparing airline distributions before/after cleaning within the timeframe...")
     plot_absolute_airline_counts(original_db_path, cleaned_db_path, start_date, end_date)
 
-    #6. Airline distribution (now with timeframe support)
+    #6. Airline distribution 
     print("\n6. Airline distribution within the specified timeframe...")
     plot_airline_distribution(cleaned_db_path, start_date, end_date)
 

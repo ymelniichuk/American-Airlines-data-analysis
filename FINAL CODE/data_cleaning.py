@@ -10,18 +10,15 @@ import os
 import sqlite3
 import json
 from tqdm import tqdm
-import requests
-from langdetect import detect, DetectorFactory
 import time
 import asyncio
 import traceback
 import pandas as pd
-import re
 from datetime import datetime
-import shutil
-import aiohttp
 from concurrent.futures import ThreadPoolExecutor
 import logging
+from langdetect import DetectorFactory
+
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -84,12 +81,11 @@ LANGUAGES = {
 # Database configuration
 SQLITE_PRAGMAS = {
     'journal_mode': 'WAL',
-    'cache_size': -10000,  # 10MB
+    'cache_size': -10000, 
     'synchronous': 'NORMAL',
     'temp_store': 'MEMORY'
 }
 
-# --- Database Utilities ---
 
 def optimize_database_connection(conn):
     """Apply performance optimizations to a SQLite connection"""
@@ -114,7 +110,7 @@ def verify_database_structure(db_path, table_name='tweets'):
     finally:
         conn.close()
 
-# --- Column Removal (Optimized) ---
+#Column Removal
 
 def remove_columns(db_path, columns_to_remove):
     """Optimized column removal using direct SQL"""
@@ -189,7 +185,7 @@ def remove_columns(db_path, columns_to_remove):
         if conn:
             conn.close()
 
-# --- Duplicate Removal (Optimized) ---
+#Duplicate Removal 
 
 def remove_duplicates_with_stats(db_path):
     """Optimized duplicate removal using direct SQL window functions"""
@@ -235,9 +231,7 @@ def remove_duplicates_with_stats(db_path):
         """
         logger.info("Identifying rows to keep for deduplication (step 1/3)...")
         cursor.execute(sql_create_temp_ids)
-        # conn.commit() # Commit for TEMP table DDL might not be strictly needed but can be good practice
-
-        # Step 2: Create the new deduplicated table using the identified rowids.
+  
         sql_create_dedup_table = f"""
             CREATE TABLE {temp_table} AS
             SELECT t.*
@@ -246,13 +240,10 @@ def remove_duplicates_with_stats(db_path):
         """
         logger.info(f"Creating deduplicated table '{temp_table}' (step 2/3)...")
         cursor.execute(sql_create_dedup_table)
-        # conn.commit() # Commit for new table creation
 
-        # Step 3: Drop the temporary table for rowids.
         sql_drop_temp_ids = "DROP TABLE _rowids_to_keep_;"
         logger.info("Cleaning up temporary data (step 3/3)...")
         cursor.execute(sql_drop_temp_ids)
-        # conn.commit() # Commit for dropping temp table
 
         # Get new count
         cursor.execute(f"SELECT COUNT(*) FROM {temp_table}")
@@ -296,7 +287,7 @@ def remove_duplicates_with_stats(db_path):
 
 
 
-# --- Language Detection (Optimized) ---
+#Language Detection
 
 def ensure_language_column(db_path):
     """Ensure the language and translation columns exist and populate from tweet_details"""
@@ -355,7 +346,6 @@ def group_tweets_by_language(db_path):
     """Group tweets by language status with detailed categorization"""
     conn = None
     try:
-        # No need to call ensure_language_column here if main calls it first
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
 
@@ -415,7 +405,7 @@ def group_tweets_by_language(db_path):
         if conn:
             conn.close()
 
-# --- Translation (Optimized with Connection Pool and Better Retry Logic) ---
+# Translation
 def clean_tweet_data(db_path: str):
     """Optimized text cleaning with chunked processing"""
     if not os.path.exists(db_path):
@@ -553,17 +543,17 @@ def _process_tweet_chunk(df):
                           for screen_name in patterns['screen_names']}
 
     def detect_airline(row):
-        # First check if screen name matches any airline
+        # Check if screen name matches any airline
         user_id_str = row['user_id_str']
         if user_id_str in account_id_mapping:
             return account_id_mapping[user_id_str]
         
-        # SECOND: Fallback to screen name check (if IDs not available)
+        # Fallback to screen name check (if IDs not available)
         user_screen_name = row['user_screen_name_lower']
         if user_screen_name in screen_name_mapping:
             return screen_name_mapping[user_screen_name]
         
-        # THIRD: Check keywords in text (for non-official tweets mentioning airlines)
+        # Check keywords in text (for non-official tweets mentioning airlines)
         text = row['tweet_text_cleaned']
         for airline, patterns in airline_patterns.items():
             if any(keyword in text for keyword in patterns['keywords']):
@@ -572,15 +562,15 @@ def _process_tweet_chunk(df):
 
     df['airline_detected'] = df.apply(detect_airline, axis=1)
 
-    # 3. Filter relevant tweets
+    # Filter relevant tweets
     df_cleaned = df[df['airline_detected'].notnull() & (df['airline_detected'] != '')].copy()
     filtered = len(df) - len(df_cleaned)
 
-    # 4. Extract features (optimized with vectorized operations)
+    # Extract features
     df_cleaned['add'] = df_cleaned['tweet_text_cleaned'].str.findall(r'@\w+').str.join(' ')
     df_cleaned['hashtags'] = df_cleaned['tweet_text_cleaned'].str.findall(r'#\w+').str.join(' ')
 
-    # 5. Clean text (optimized)
+    # Clean text
     df_cleaned['tweet_text'] = (
         df_cleaned['tweet_text_cleaned']
         .str.replace(r'@\w+', '', regex=True)
@@ -593,7 +583,7 @@ def _process_tweet_chunk(df):
 
     # Drop temporary column
     df_cleaned.drop(columns=['tweet_text_cleaned', 'user_screen_name_lower', 'user_id_str'], inplace=True)
-    # 6. Convert 'created_at' if exists
+    # Convert 'created_at' if exists
     if 'created_at' in df_cleaned.columns:
         df_cleaned['created_at'] = pd.to_datetime(
             df_cleaned['created_at'],
@@ -705,10 +695,10 @@ def manage_checkpoint(db_path, operation, status=None, extra_data=None):
     finally:
         if conn:
             conn.close()
-# --- Main Execution (Optimized) ---
+#Main Execution
 
 async def main():
-    db_path = "/Users/marianavall/Downloads/JBG030-group32-main 3/notebooks/sample.db"
+    db_path = "../JBG030-GROUP32/fulldatasql.db"
     if not os.path.isfile(db_path):
         logger.error(f"Database file not found: {db_path}")
         return
@@ -716,20 +706,20 @@ async def main():
     logger.info("Starting tweet data processing pipeline...")
 
     try:
-        # Step 1: Remove unnecessary columns 
+        # Remove unnecessary columns 
         remove_columns(db_path, columns_to_remove=['user_name', 'place_name'])
-        # Step 2: Remove duplicate tweets
+        # Remove duplicate tweets
         remove_duplicates_with_stats(db_path)
-        # Step 4: Ensure language and translation columns exist and populate 'lang'
+        # Ensure language and translation columns exist and populate 'lang'
         ensure_language_column(db_path)
-        # Step 3: Clean tweet data and extract metadata
+        # Clean tweet data and extract metadata
         clean_tweet_data(db_path)
-        # Step 5: Group and display tweets by language
+        # Group and display tweets by language
         group_tweets_by_language(db_path)
 
         logger.info("Tweet data processing completed successfully.")
 
-        # Step 6: Vacuum the database
+        # Vacuum the database
         logger.info("Vacuuming the database to reduce file size...")
         conn = None
         try:

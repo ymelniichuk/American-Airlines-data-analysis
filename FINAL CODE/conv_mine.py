@@ -112,8 +112,6 @@ def assign_split2_chains(id_index, reply_index):
             continue
         if tweet_id in visited:
             continue
-        if is_airline(screen_name):
-            continue
 
         chain, participants, partial = traverse_chain(tweet_id)
         user_names = {name for name in participants if isinstance(name, str)}

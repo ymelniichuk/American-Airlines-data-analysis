@@ -19,6 +19,35 @@ def get_output_path(filename):
     """Helper function to get full path for output files"""
     return os.path.join(OUTPUT_DIR, filename)
 
+def correct_airline_mappings(db_path):
+    correct_mapping = {
+        "56377143": "KLM",
+        "124476322": "Lufthansa",
+        "106062176": "AirFrance",
+        "18332190": "British_Airways",
+        "22536055": "American_Air"
+    }
+
+    try:
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
+
+        for user_id, correct_airline in correct_mapping.items():
+            cursor.execute("""
+                UPDATE tweets
+                SET airline_detected = ?
+                WHERE user_id = ? AND airline_detected IS NOT ?
+            """, (correct_airline, user_id, correct_airline))
+            print(f"Updated incorrect airline for user_id {user_id} → {correct_airline}")
+
+        conn.commit()
+        print("Finished correcting airline_detected values.")
+    except Exception as e:
+        print(f"Error correcting airline mappings: {e}")
+    finally:
+        if conn:
+            conn.close()
+
 def count_and_visualize_airline_conversations(DB_PATH, start_date=None, end_date=None):
     """Count and visualize airline conversations for a specific time period.
     
@@ -27,6 +56,9 @@ def count_and_visualize_airline_conversations(DB_PATH, start_date=None, end_date
         start_date: Start date in 'YYYY-MM-DD' format (optional)
         end_date: End date in 'YYYY-MM-DD' format (optional)
     """
+    # First correct any airline mappings that might be incorrect
+    correct_airline_mappings(DB_PATH)
+    
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
 
@@ -358,48 +390,59 @@ def plot_conversation_durations_line():
     finally:
         conn.close()
 
-def fetch_tweet_activity():
-    """Optimized version of tweet activity query."""
-    with sqlite3.connect(DB_PATH) as conn:
-        # Create indexes if they don't exist (one-time operation)
-        conn.executescript("""
-        CREATE INDEX IF NOT EXISTS idx_airline ON tweets(airline_detected);
-        CREATE INDEX IF NOT EXISTS idx_reply ON tweets(in_reply_to_status_id);
-        """)
+def fetch_tweet_activity(db_path):
+    """Fetch tweet activity data from the database after correcting mappings."""
+    # First correct any incorrect mappings
+    correct_airline_mappings(db_path)
+    
+    try:
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
         
-        # Use separate optimized queries (non-reply tweets for each airline)
-        original_query = """
-        SELECT airline_detected as airline, COUNT(*) as original_tweets
+        # Query to get counts of original and reply tweets by airline
+        query = """
+        SELECT 
+            airline_detected as airline,
+            SUM(CASE WHEN in_reply_to_status_id IS NULL THEN 1 ELSE 0 END) as original_tweets,
+            SUM(CASE WHEN in_reply_to_status_id IS NOT NULL THEN 1 ELSE 0 END) as reply_tweets
         FROM tweets
         WHERE airline_detected IS NOT NULL
-          AND in_reply_to_status_id IS NULL
         GROUP BY airline_detected
+        ORDER BY original_tweets DESC
         """
         
-        #Reply tweets for each airline
-        reply_query = """
-        SELECT airline_detected as airline, COUNT(*) as reply_tweets
-        FROM tweets
-        WHERE airline_detected IS NOT NULL
-          AND in_reply_to_status_id IS NOT NULL
-        GROUP BY airline_detected
-        """
+        cursor.execute(query)
+        data = cursor.fetchall()
         
-        # Get results
-        original_df = pd.read_sql(original_query, conn)
-        reply_df = pd.read_sql(reply_query, conn)
+        # Convert to a format suitable for the chart
+        result = {
+            'airline': [row[0] for row in data],
+            'original_tweets': [row[1] for row in data],
+            'reply_tweets': [row[2] for row in data]
+        }
         
-        # Merge results
-        return pd.merge(original_df, reply_df, on='airline', how='outer').fillna(0)
+        return result
+        
+    except Exception as e:
+        print(f"Error fetching tweet activity: {e}")
+        return {'airline': [], 'original_tweets': [], 'reply_tweets': []}
+    finally:
+        if conn:
+            conn.close()
 
-def create_tweet_activity_chart():
+
+def create_tweet_activity_chart(db_path):
     """Create grouped bar chart of original vs reply tweets."""
-    data = fetch_tweet_activity()
+    data = fetch_tweet_activity(db_path)
+    if not data['airline']:
+        print("No data available to create chart")
+        return
+    
     sns.set_style("whitegrid")
     plt.figure(figsize=(12, 7))
     
     # Set positions and width
-    x = range(len(data))
+    x = range(len(data['airline']))
     width = 0.35
     
     # Create bars
@@ -440,7 +483,8 @@ def create_tweet_activity_chart():
     plt.ylabel('Number of Tweets', fontsize=12, labelpad=10)
     plt.xticks(x, data['airline'], rotation=45, ha='right')
     plt.legend(frameon=True, framealpha=1)
-    sns.despine()# Remove top and right spines
+    sns.despine()
+    
     output_path = get_output_path('tweet_activity_comparison.png')
     plt.savefig(output_path, dpi=300, bbox_inches='tight')
     print(f"Saved {output_path}")
@@ -451,9 +495,10 @@ if __name__ == "__main__":
     if not os.path.exists(OUTPUT_DIR):
         os.makedirs(OUTPUT_DIR)
     
+    correct_airline_mappings(DB_PATH)
     count_and_visualize_airline_conversations("fulldatasql.db", start_date="2019-12-07", end_date="2019-12-09")
     analyze_conversation_lengths()
     count_conversations_by_split()
     plot_response_patterns()
     plot_conversation_durations_line()
-    create_tweet_activity_chart()
+    create_tweet_activity_chart(DB_PATH)

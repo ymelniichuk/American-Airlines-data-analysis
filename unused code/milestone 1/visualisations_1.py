@@ -687,13 +687,13 @@ def main():
     # Define paths - same as in cleaning script
     script_dir = os.path.dirname(__file__)
     base_dir = os.path.dirname(script_dir)
-    original_db_path = os.path.join(base_dir, "/Users/marianavall/Desktop/fulldatasql (1) 2.db")
-    cleaned_db_path = os.path.join(base_dir, "/Users/marianavall/Desktop/fulldatasql.db")
+    original_db_path = os.path.join(base_dir, "fulldatasql_old9m.db")
+    cleaned_db_path = os.path.join(base_dir, "fulldatasql.db")
 
     # Set your desired timeframe here ---
     # To run on ALL data, set start_date_str and end_date_str to None
-    start_date_str = "None"  # Example: January 1, 2020, 12:00 AM
-    end_date_str = "None"    # Example: March 31, 2020, 11:59 PM
+    start_date_str = None  # Example: January 1, 2020, 12:00 AM
+    end_date_str = None    # Example: March 31, 2020, 11:59 PM
 
     # Convert to datetime objects for comparison
     start_date = None

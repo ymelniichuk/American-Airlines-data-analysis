@@ -8,59 +8,28 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 import matplotlib.pyplot as plt
+from pathlib import Path
+from itertools import islice
 
-# Define output directory
-OUTPUT_DIR = "visualisations2"
-DB_PATH = "../JBG030-GROUP32/fulldatasql_c.db"
 
-if not os.path.exists(OUTPUT_DIR):
-    os.makedirs(OUTPUT_DIR)
+VIS_DIR = os.path.join("past visuals", "past png visuals", "visualizations_2")
+Path(VIS_DIR).mkdir(parents=True, exist_ok=True)
 
 def get_output_path(filename):
     """Helper function to get full path for output files"""
-    return os.path.join(OUTPUT_DIR, filename)
+    return os.path.join(VIS_DIR, filename)
 
-def correct_airline_mappings(db_path):
-    correct_mapping = {
-        "56377143": "KLM",
-        "124476322": "Lufthansa",
-        "106062176": "AirFrance",
-        "18332190": "British_Airways",
-        "22536055": "American_Air"
-    }
-
-    try:
-        conn = sqlite3.connect(db_path)
-        cursor = conn.cursor()
-
-        for user_id, correct_airline in correct_mapping.items():
-            cursor.execute("""
-                UPDATE tweets
-                SET airline_detected = ?
-                WHERE user_id = ? AND airline_detected IS NOT ?
-            """, (correct_airline, user_id, correct_airline))
-            print(f"Updated incorrect airline for user_id {user_id} → {correct_airline}")
-
-        conn.commit()
-        print("Finished correcting airline_detected values.")
-    except Exception as e:
-        print(f"Error correcting airline mappings: {e}")
-    finally:
-        if conn:
-            conn.close()
-
-def count_and_visualize_airline_conversations(DB_PATH, start_date=None, end_date=None):
+#1. Bar chart - conversations for a specific time period
+def count_and_visualize_airline_conversations(db_path, start_date=None, end_date=None):
     """Count and visualize airline conversations for a specific time period.
     
     Args:
-        DB_PATH: Path to the SQLite database
+        db_path: Path to the SQLite database
         start_date: Start date in 'YYYY-MM-DD' format (optional)
         end_date: End date in 'YYYY-MM-DD' format (optional)
     """
-    # First correct any airline mappings that might be incorrect
-    correct_airline_mappings(DB_PATH)
     
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
 
     #find all conversations that have at least one tweet in the date range
@@ -89,14 +58,22 @@ def count_and_visualize_airline_conversations(DB_PATH, start_date=None, end_date
         return
 
     # Get all tweets for these conversations to analyze complete conversations
-    query = """
-        SELECT conversation, airline_detected
-        FROM tweets
-        WHERE conversation IN ({})
-        AND airline_detected IS NOT NULL
-    """.format(','.join(['?']*len(valid_conversations)))
-    cursor.execute(query, list(valid_conversations))
-    rows = cursor.fetchall()
+    def chunked_iterable(iterable, size):
+        iterable = iter(iterable)
+        return iter(lambda: list(islice(iterable, size)), [])
+
+    all_rows = []
+    for chunk in chunked_iterable(valid_conversations, 900):
+        query = f"""
+            SELECT conversation, airline_detected
+            FROM tweets
+            WHERE conversation IN ({','.join(['?']*len(chunk))})
+            AND airline_detected IS NOT NULL
+        """
+    cursor.execute(query, chunk)
+    all_rows.extend(cursor.fetchall())
+
+    rows = all_rows
     conn.close()
 
     #Process conversations and count airlines 
@@ -198,12 +175,12 @@ def count_and_visualize_airline_conversations(DB_PATH, start_date=None, end_date
                     str(height),
                     ha='center', va='bottom')
 
-    plt.tight_layout()
-    plt.show()
+    plt.savefig(f"{VIS_DIR}/1_count_and_visualize_airline_conversations.png", dpi=300, bbox_inches='tight')
+    plt.close()
     
-
-def analyze_conversation_lengths():
-    conn = sqlite3.connect(DB_PATH)
+#2. Bar chart - number of tweets on conversations + statistics
+def analyze_conversation_lengths(db_path):
+    conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     cursor.execute("""
         SELECT conversation
@@ -256,9 +233,8 @@ def analyze_conversation_lengths():
         plt.text(bar.get_x() + bar.get_width()/2., height,
                  f'{height}', ha='center', va='bottom')
 
-    output_path = get_output_path('conversation_length_distribution.png')
-    plt.savefig(output_path, bbox_inches='tight', dpi=300)
-    print(f"Visualization saved to {output_path}")
+    plt.savefig(f"{VIS_DIR}/2_analyze_conversation_length.png", dpi=300, bbox_inches='tight')
+    plt.close()
 
     #Calculating statistics
     total_conversations = sum(counts)
@@ -275,9 +251,9 @@ def analyze_conversation_lengths():
     print(f"Maximum length: {max_length} tweets")
     print(f"Most common length: {most_common_key} tweets ({most_common_count} conversations)")
 
-
-def count_conversations_by_split():
-    conn = sqlite3.connect(DB_PATH)
+#3. Statistics - number of conversations for Split 1 and Split 2
+def count_conversations_by_split(db_path):
+    conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     cursor.execute("SELECT conversation FROM tweets WHERE conversation IS NOT NULL")
     rows = cursor.fetchall()
@@ -310,9 +286,9 @@ def count_conversations_by_split():
         "split2": len(split2_convs)
     }
 
-
-def plot_response_patterns():
-    conn = sqlite3.connect(DB_PATH)
+#4. Heatmap - response time patterns for day of the week and time of the day
+def plot_response_patterns(db_path):
+    conn = sqlite3.connect(db_path)
     query = """
     SELECT created_at 
     FROM tweets
@@ -341,18 +317,17 @@ def plot_response_patterns():
         plt.yticks(range(7), days)
         plt.colorbar(label='Number of Replies')
         plt.tight_layout()
-        output_path = get_output_path('response_heatmap_fixed.png')
-        plt.savefig(output_path, dpi=300)
+        plt.savefig(f"{VIS_DIR}/4_response_heatmap.png", dpi=300, bbox_inches='tight')
         plt.close()
-        print(f"Saved {output_path}")
         
     except Exception as e:
         print(f"Heatmap Error: {str(e)}")
     finally:
         conn.close()
-
-def plot_conversation_durations_line():
-    conn = sqlite3.connect(DB_PATH)
+        
+#5. Line plot- number of conversations throughout the year
+def plot_conversation_durations_line(db_path):
+    conn = sqlite3.connect(db_path)
     query = """
     SELECT 
         conversation, 
@@ -376,26 +351,22 @@ def plot_conversation_durations_line():
         # Plot: Conversations started per month
         plt.figure(figsize=(10, 5))
         plt.plot(monthly_counts.index, monthly_counts.values, marker='o', linestyle='-', color='teal')
-        plt.title('Conversations Started Over Time (Monthly)', fontsize=14)
+        plt.title('Conversations Started Over Time (Monthly)', fontsize=14, weight = 'bold')
         plt.xlabel('Month')
         plt.ylabel('Number of Conversations')
         plt.xticks(rotation=45)
-        plt.tight_layout()
-        output_path = get_output_path('conversation_started_monthly.png')
-        plt.savefig(output_path, dpi=300)
+        plt.savefig(f"{VIS_DIR}/5_conversation_started_monthly.png", dpi=300, bbox_inches='tight')
         plt.close()
-        print(f"Saved {output_path}")
 
     except Exception as e:
         print(f"Duration Error: {str(e)}")
     finally:
         conn.close()
 
+#6. Statistics - Fetch tweet activity data
 def fetch_tweet_activity(db_path):
     """Fetch tweet activity data from the database after correcting mappings."""
-    # First correct any incorrect mappings
-    correct_airline_mappings(db_path)
-    
+
     try:
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
@@ -431,7 +402,7 @@ def fetch_tweet_activity(db_path):
         if conn:
             conn.close()
 
-
+#7. Bar chart - tweet activity for all 5 airlines
 def create_tweet_activity_chart(db_path):
     """Create grouped bar chart of original vs reply tweets."""
     data = fetch_tweet_activity(db_path)
@@ -479,19 +450,16 @@ def create_tweet_activity_chart(db_path):
             )
     
     # Customize plot
-    plt.title('Tweet Activity: Original vs Reply Tweets by Airline', fontsize=16, pad=20)
+    plt.title('Tweet Activity: Original vs Reply Tweets by Airline', fontsize=16, pad=20, weight = 'bold')
     plt.xlabel('Airline', fontsize=12, labelpad=10)
     plt.ylabel('Number of Tweets', fontsize=12, labelpad=10)
     plt.xticks(x, data['airline'], rotation=45, ha='right')
     plt.legend(frameon=True, framealpha=1)
     sns.despine()
-    
-    output_path = get_output_path('tweet_activity_comparison.png')
-    plt.savefig(output_path, dpi=300, bbox_inches='tight')
-    print(f"Saved {output_path}")
-    plt.show()
+    plt.savefig(f"{VIS_DIR}/7_tweet_activity_comparison.png", dpi=300, bbox_inches='tight')
+    plt.close()
 
-
+#8. Bar chart - Number of tweets by semantic score
 def visualize_sentiment_distribution(db_path):
     """Visualize the distribution of sentiment scores across all tweets"""
     # Connect and read data
@@ -524,22 +492,45 @@ def visualize_sentiment_distribution(db_path):
     plt.grid(axis='y', linestyle='--', alpha=0.5)
 
     # Save and close
-    output_path = get_output_path('sentiment_distribution.png')
-    plt.savefig(output_path, dpi=300, bbox_inches='tight')
+    plt.savefig(f"{VIS_DIR}/8_sentiment_distribution.png", dpi=300, bbox_inches='tight')
     plt.close()
-    print(f"Saved sentiment distribution visualization to {output_path}")
 
+
+def main():
+    
+    db_path = os.path.join("..", "JBG030-GROUP32", "fulldatasql.db")
+    
+    # output directory 
+    if not os.path.exists(VIS_DIR):
+        os.makedirs(VIS_DIR)
+    
+    count_and_visualize_airline_conversations(db_path, start_date="2019-12-07", end_date="2019-12-09") 
+    print("\n- 1. Saved bar chart - conversations for a specific time period")
+    
+    analyze_conversation_lengths(db_path)
+    print("\n- 2. Saved bar chart - number of tweets on conversations and statistics is printed")
+
+    count_conversations_by_split(db_path)
+    print("\n- 3. Printed statistics - number of conversations for Split 1 and Split 2")
+    
+    plot_response_patterns(db_path)
+    print("\n- 4. Saved heatmap - response time patterns for day of the week and time of the day")
+    
+    plot_conversation_durations_line(db_path)
+    print("\n- 5. Saved line plot- number of conversations throughout the year")
+    
+    fetch_tweet_activity(db_path)
+    print("\n- 6. Printed statistics - Fetch tweet activity data")
+    
+    create_tweet_activity_chart(db_path)
+    print('\n- 7.  Saved bar chart - tweet activity for all 5 airlines')
+    
+    visualize_sentiment_distribution(db_path)
+    print("\n- 8. Saved bar chart - Number of tweets by semantic score")
+    
+    print('\nAll visualizations have been successfully generated and saved.')
+    
 
 if __name__ == "__main__":
-    # output directory 
-    if not os.path.exists(OUTPUT_DIR):
-        os.makedirs(OUTPUT_DIR)
+    main()
     
-    correct_airline_mappings(DB_PATH)
-    count_and_visualize_airline_conversations("fulldatasql.db", start_date="2019-12-07", end_date="2019-12-09")
-    analyze_conversation_lengths()
-    count_conversations_by_split()
-    plot_response_patterns()
-    plot_conversation_durations_line()
-    create_tweet_activity_chart(DB_PATH)
-    visualize_sentiment_distribution(DB_PATH)

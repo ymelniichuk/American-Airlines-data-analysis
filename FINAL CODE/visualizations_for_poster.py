@@ -6,7 +6,7 @@ import seaborn as sns
 from datetime import datetime
 
 
-def response_time_vs_sentiment_change(db_path, output_dir, start_date=None, end_date=None):
+def response_time_vs_sentiment_change(db_path, output_dir, start_date1=None, end_date1=None):
     """
     Plot how the time taken by the airline (in time bins) 
     affects the sentiment of the user's next reply.
@@ -26,8 +26,8 @@ def response_time_vs_sentiment_change(db_path, output_dir, start_date=None, end_
     df['depth'] = df['conversation'].str.extract(r'_(\d+)$').astype(int)
     df['created_at'] = pd.to_datetime(df['created_at']).dt.tz_localize(None)
 
-    if start_date and end_date:
-        df = df[(df['created_at'] >= start_date) & (df['created_at'] <= end_date)]
+    if start_date1 and end_date1:
+        df = df[(df['created_at'] >= start_date1) & (df['created_at'] <= end_date1)]
     
     df = df.sort_values(['conversation', 'created_at'])
     df['user_id'] = df['user_id'].astype(str)
@@ -76,7 +76,7 @@ def response_time_vs_sentiment_change(db_path, output_dir, start_date=None, end_
     plt.close()
     return True
 
-def sentiment_after_first_tweet(db_path, output_dir, start_date=None, end_date=None):
+def sentiment_after_first_tweet(db_path, output_dir, start_date2=None, end_date2=None):
     """
     Plot sentiment evolution after initial tweet, grouped by initial sentiment and airline.
     """
@@ -93,8 +93,8 @@ def sentiment_after_first_tweet(db_path, output_dir, start_date=None, end_date=N
 
     df['created_at'] = pd.to_datetime(df['created_at']).dt.tz_localize(None)
     
-    if start_date and end_date:
-        df = df[(df['created_at'] >= start_date) & (df['created_at'] <= end_date)]
+    if start_date2 and end_date2:
+        df = df[(df['created_at'] >= start_date2) & (df['created_at'] <= end_date2)]
         
     if df.empty:
         print("[Warning] No tweets in selected date range.")
@@ -155,25 +155,33 @@ def main():
     output_dir = 'final visuals png'
     os.makedirs(output_dir, exist_ok=True)
     
-    #Set time window
-    start_date = None   #Example: start_date = datetime.strptime("2019-10-01 10:00:00", "%Y-%m-%d %H:%M:%S")
-    end_date = None     #Example: end_date = datetime.strptime("2019-12-01 10:00:00", "%Y-%m-%d %H:%M:%S")
-
+    #Set time window for first graph(response_time_vs_sentiment_change): 
+    start_date1 = None      #Example: start_date1 = datetime.strptime("2019-10-01 10:00:00", "%Y-%m-%d %H:%M:%S")
+    end_date1 = None        #Example: end_date1 = datetime.strptime("2019-12-01 10:00:00", "%Y-%m-%d %H:%M:%S")
     
-    if start_date and end_date:
-        print(f"\nGenerating visualizations from {start_date.date()} to {end_date.date()}...")
-    else:
-        print("\nGenerating visualizations for the entire dataset...")
+    #Set time window for second graph(sentiment_after_first_tweet): 
+    start_date2 = None      #Example: start_date2 = datetime.strptime("2019-10-01 10:00:00", "%Y-%m-%d %H:%M:%S")
+    end_date2 = None        #Example: end_date2 = datetime.strptime("2019-12-01 10:00:00", "%Y-%m-%d %H:%M:%S")
 
     #First visualization: 
-    generated1 = response_time_vs_sentiment_change(db_path, output_dir, start_date, end_date)
+    if start_date1 and end_date1:
+        print(f"\nGenerating first visualization from {start_date1.date()} to {end_date1.date()}...")
+    else:
+        print("\nGenerating first visualization for the entire dataset...")
+
+    generated1 = response_time_vs_sentiment_change(db_path, output_dir, start_date1, end_date1)
     if not generated1:
         print('\nThis timeframe is invalid. Choose other dates to generate the graph.')
     else:
         print(f'\n- Saved graph (response_time_vs_sentiment_change) in {output_dir}')
-    
+        
     #Second visualization
-    generated2 = sentiment_after_first_tweet(db_path, output_dir, start_date, end_date)
+    if start_date2 and end_date2:
+        print(f"\nGenerating second visualization from {start_date2.date()} to {end_date2.date()}...")
+    else:
+        print("\nGenerating second visualization for the entire dataset...")
+    
+    generated2 = sentiment_after_first_tweet(db_path, output_dir, start_date2, end_date2)
     if not generated2:
         print('\nThis timeframe is invalid. Choose other dates to generate the graph.')
     else:

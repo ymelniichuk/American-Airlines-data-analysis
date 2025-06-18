@@ -498,8 +498,10 @@ def visualize_sentiment_distribution(db_path):
 
 def main():
     
-    db_path = os.path.join("..", "JBG030-GROUP32", "fulldatasql.db")
-    
+    script_dir = os.path.dirname(__file__)
+    base_dir = os.path.dirname(script_dir)
+    db_path = os.path.join(base_dir, "JBG030-GROUP32", "fulldatasql.db")
+        
     # output directory 
     if not os.path.exists(VIS_DIR):
         os.makedirs(VIS_DIR)

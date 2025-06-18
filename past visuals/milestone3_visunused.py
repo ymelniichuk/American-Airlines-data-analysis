@@ -724,7 +724,10 @@ def response_time_verified_unverified_users(db_path):
 
 
 def main():
-    db_path = r"fulldatasql.db"
+    script_dir = os.path.dirname(__file__)
+    base_dir = os.path.dirname(script_dir)
+    db_path = os.path.join(base_dir, "JBG030-GROUP32", "fulldatasql.db")
+    
 
     print("Database statistics:")
     print(get_db_stats(db_path))

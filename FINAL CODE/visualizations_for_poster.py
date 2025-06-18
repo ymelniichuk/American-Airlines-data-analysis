@@ -5,7 +5,8 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from datetime import datetime
 
-def response_time_vs_sentiment_change(db_path, output_dir):
+
+def response_time_vs_sentiment_change(db_path, output_dir, start_date=None, end_date=None):
     """
     Plot how the time taken by the airline (in time bins) 
     affects the sentiment of the user's next reply.
@@ -24,6 +25,10 @@ def response_time_vs_sentiment_change(db_path, output_dir):
     df = df[df['conversation'].str.startswith('2_')]
     df['depth'] = df['conversation'].str.extract(r'_(\d+)$').astype(int)
     df['created_at'] = pd.to_datetime(df['created_at']).dt.tz_localize(None)
+
+    if start_date and end_date:
+        df = df[(df['created_at'] >= start_date) & (df['created_at'] <= end_date)]
+    
     df = df.sort_values(['conversation', 'created_at'])
     df['user_id'] = df['user_id'].astype(str)
 
@@ -47,6 +52,10 @@ def response_time_vs_sentiment_change(db_path, output_dir):
 
     plot_df = pd.DataFrame(records)
 
+    if plot_df.empty:
+        print("[Warning] No response_time data available in selected date range.")
+        return False
+
     # Time bins with 240 min (4 hours) difference
     plot_df['time_bin'] = (plot_df['response_time'] // 240) * 240
 
@@ -63,10 +72,11 @@ def response_time_vs_sentiment_change(db_path, output_dir):
     plt.grid(True)
     plt.legend(title="Airline")
     plt.tight_layout()
-    plt.savefig(os.path.join(output_dir, 'response_time_vs_sentiment_change.png'))
+    plt.savefig(os.path.join(output_dir, '1_response_time_vs_sentiment_change.png'))
     plt.close()
+    return True
 
-def sentiment_after_first_tweet(db_path, output_dir):
+def sentiment_after_first_tweet(db_path, output_dir, start_date=None, end_date=None):
     """
     Plot sentiment evolution after initial tweet, grouped by initial sentiment and airline.
     """
@@ -81,7 +91,15 @@ def sentiment_after_first_tweet(db_path, output_dir):
     """, conn)
     conn.close()
 
-    df['created_at'] = pd.to_datetime(df['created_at'])
+    df['created_at'] = pd.to_datetime(df['created_at']).dt.tz_localize(None)
+    
+    if start_date and end_date:
+        df = df[(df['created_at'] >= start_date) & (df['created_at'] <= end_date)]
+        
+    if df.empty:
+        print("[Warning] No tweets in selected date range.")
+        return False
+
     df = df[df['conversation'].str.startswith('2_')]
     df = df.sort_values(['conversation', 'created_at'])
 
@@ -94,8 +112,11 @@ def sentiment_after_first_tweet(db_path, output_dir):
     first = df[df['position'] == 0][['conversation', 'sentiment', 'airline_group']]
     first = first.rename(columns={'sentiment': 'initial_sentiment', 'airline_group': 'initial_airline_group'})
     df = df.merge(first, on='conversation')
-
+    
     grouped = df.groupby(['initial_sentiment', 'initial_airline_group', 'position'])['sentiment'].mean().reset_index()
+    if grouped['position'].nunique() <= 1:
+        print("[Warning] Not enough conversation depth to plot sentiment evolution.")
+        return False
 
     # Plotting
     unique_sentiments = sorted(grouped['initial_sentiment'].unique())
@@ -123,25 +144,42 @@ def sentiment_after_first_tweet(db_path, output_dir):
     plt.suptitle("Sentiment Evolution: American Air vs Others", fontsize=14, weight='bold')
     plt.tight_layout(rect=[0, 0, 1, 0.96])
     plt.xlim(1, 10)
-    plt.savefig(os.path.join(output_dir, "sentiment_after_first_tweet.png"))
+    plt.savefig(os.path.join(output_dir, "2_sentiment_after_first_tweet.png"))
     plt.close()
+    return True
 
+    
     
 def main():
     db_path = 'fulldatasql.db'
-    output_dir = 'final_visualizations'
+    output_dir = 'final visuals png'
     os.makedirs(output_dir, exist_ok=True)
+    
+    #Set time window
+    start_date = None   #Example: start_date = datetime.strptime("2019-10-01 10:00:00", "%Y-%m-%d %H:%M:%S")
+    end_date = None     #Example: end_date = datetime.strptime("2019-12-01 10:00:00", "%Y-%m-%d %H:%M:%S")
 
-    print("Generating visualizations...")
+    
+    if start_date and end_date:
+        print(f"\nGenerating visualizations from {start_date.date()} to {end_date.date()}...")
+    else:
+        print("\nGenerating visualizations for the entire dataset...")
 
-    # First visualization: 
-    response_time_vs_sentiment_change(db_path, output_dir)
+    #First visualization: 
+    generated1 = response_time_vs_sentiment_change(db_path, output_dir, start_date, end_date)
+    if not generated1:
+        print('\nThis timeframe is invalid. Choose other dates to generate the graph.')
+    else:
+        print(f'\n- Saved graph (response_time_vs_sentiment_change) in {output_dir}')
     
     #Second visualization
-    sentiment_after_first_tweet(db_path, output_dir)
-
-    print(f"Visualizations saved in '{output_dir}'")
-
+    generated2 = sentiment_after_first_tweet(db_path, output_dir, start_date, end_date)
+    if not generated2:
+        print('\nThis timeframe is invalid. Choose other dates to generate the graph.')
+    else:
+        print(f'\n- Saved graph (sentiment_after_first_tweet) in {output_dir}')
+    
+    print('\n\nFinished with visualizations')
 
 if __name__ == "__main__":
     main()

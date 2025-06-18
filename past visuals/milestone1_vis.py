@@ -7,17 +7,11 @@ import numpy as np
 import sqlite3
 import os
 from datetime import datetime
-#Creates the Creates graphs: 
-# Absolute Tweet Counts by Airline (Before and After Cleaning
-# Text length comparison, Percentage of Tweets Containing URLs
-# Percentage of Tweets Kept vs Dropped During Cleaning
-# Reply vs Non-reply tweets
-# Top 5 Most Common Retweet Counts
-# Database Cleaning Impact: File Size and Tweet Count
-# Top 5 Most Used Languages in Tweets.
-# The number of tweets for every airline after data cleaning
-# The distribution of the tweets during the year with the day number on x-axis
+from pathlib import Path
 
+# Create output directory for visualizations
+VIS_DIR = os.path.join("past visuals", "past png visuals", "visualizations_1")
+Path(VIS_DIR).mkdir(parents=True, exist_ok=True)
 
 # Helper function to parse original date format
 def parse_original_date(date_str):
@@ -34,7 +28,6 @@ def parse_cleaned_date(date_str):
         return datetime.fromisoformat(date_str.replace('Z', '+00:00') if 'Z' in date_str else date_str)
     except ValueError:
         return pd.NaT 
-
 
 def get_db_stats(db_path):
     """
@@ -68,7 +61,7 @@ def get_db_stats(db_path):
 
     return stats
 
-
+# 1. Data dropped during cleaning
 def analyze_data_dropped(original_db_path, cleaned_db_path, start_date=None, end_date=None):
     """Analyze how much data was dropped during cleaning."""
     orig_conn = None
@@ -114,8 +107,7 @@ def analyze_data_dropped(original_db_path, cleaned_db_path, start_date=None, end
         if start_date and end_date:
             timeframe_title = f" ({start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')})"
         plt.title(f'Percentage of Tweets Kept vs Dropped During Cleaning{timeframe_title}')
-        plt.tight_layout()
-        plt.savefig('cleaning_pie_chart.png')
+        plt.savefig(f"{VIS_DIR}/1_cleaning_pie_chart.png.png", dpi=300, bbox_inches='tight')
         plt.close()
 
         print(f"Original tweet count (timeframe): {orig_count:,}")
@@ -129,131 +121,8 @@ def analyze_data_dropped(original_db_path, cleaned_db_path, start_date=None, end
             orig_conn.close()
         if clean_conn:
             clean_conn.close()
-
-def create_analysis_visualizations(db_path, output_dir='visualizations', start_date=None, end_date=None):
-    """
-    Create visualizations for tweet analysis.
-    """
-    os.makedirs(output_dir, exist_ok=True)
-    conn = None
-    try:
-        conn = sqlite3.connect(db_path)
-
-        date_filter_sql = ""
-        if start_date and end_date:
-            date_filter_sql = f" WHERE created_at BETWEEN '{start_date.isoformat()}' AND '{end_date.isoformat()}'"
-
-        timeframe_title = ""
-        if start_date and end_date:
-            timeframe_title = f" ({start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')})"
-
-
-        # 1. Top 5 Languages Bar Chart with Count Labels
-        plt.figure(figsize=(10, 6))
-        lang_df = pd.read_sql(f"""
-             SELECT
-                 json_extract(tweet_details, '$.lang') AS lang,
-                 COUNT(*) as count
-             FROM tweets
-             {date_filter_sql if date_filter_sql else "WHERE 1=1"} -- Start with a true condition if no date filter
-             AND json_extract(tweet_details, '$.lang') IS NOT NULL
-             AND json_extract(tweet_details, '$.lang') != 'und'
-             GROUP BY lang
-             ORDER BY count DESC
-             LIMIT 5
-        """, conn)
-
-        lang_names = {
-            'en': 'English', 'es': 'Spanish', 'fr': 'French', 'de': 'German',
-            'it': 'Italian', 'nl': 'Dutch', 'ko': 'Korean', 'ja': 'Japanese',
-            'ar': 'Arabic', 'pt': 'Portuguese', 'ru': 'Russian', 'zh': 'Chinese'
-        }
-        lang_df['language'] = lang_df['lang'].map(lang_names).fillna(lang_df['lang'])
-
-        ax = sns.barplot(x='language', y='count', data=lang_df, palette='viridis')
-        plt.title(f'Top 5 Most Used Languages in Tweets{timeframe_title}')
-        plt.xlabel('Language')
-        plt.ylabel('Number of Tweets')
-
-        for p in ax.patches:
-            ax.annotate(f'{int(p.get_height()):,}',
-                        (p.get_x() + p.get_width() / 2., p.get_height()),
-                        ha='center', va='center', xytext=(0, 10), textcoords='offset points')
-
-        plt.tight_layout()
-        plt.savefig(f'{output_dir}/top_languages_timeframe.png')
-        plt.close()
-
-        # 2. Non-Reply Tweets Count with Labels
-        plt.figure(figsize=(8, 6))
-        reply_df = pd.read_sql(f"""
-            SELECT
-                SUM(CASE WHEN in_reply_to_status_id IS NULL THEN 1 ELSE 0 END) as non_reply_tweets,
-                SUM(CASE WHEN in_reply_to_status_id IS NOT NULL THEN 1 ELSE 0 END) as reply_tweets
-            FROM tweets
-            {date_filter_sql}
-        """, conn)
-
-        ylabel = "Count"
-        total_tweets_for_reply = reply_df.iloc[0]['non_reply_tweets'] + reply_df.iloc[0]['reply_tweets']
-        if total_tweets_for_reply > 1000000:
-            reply_df = reply_df / 1000000
-            ylabel = "Count (in millions)"
-
-        ax = reply_df.T.plot(kind='bar', legend=False, color=['#4c72b0', '#dd8452'])
-        plt.title(f'Reply vs Non-Reply Tweets{timeframe_title}')
-        plt.xlabel('Tweet Type')
-        plt.ylabel(ylabel)
-        plt.xticks([0, 1], ['Non-Reply Tweets', 'Reply Tweets'], rotation=0)
-
-        for p in ax.patches:
-            value = p.get_height()
-            ax.annotate(f'{value:,.2f}' if total_tweets_for_reply > 1000000 else f'{int(value):,}',
-                        (p.get_x() + p.get_width() / 2., p.get_height()),
-                        ha='center', va='center', xytext=(0, 10), textcoords='offset points')
-
-        plt.tight_layout()
-        plt.savefig(f'{output_dir}/reply_non_reply_timeframe.png')
-        plt.close()
-
-        # 3. Top 5 Retweet Counts
-        plt.figure(figsize=(10, 6))
-        retweet_df = pd.read_sql(f"""
-            SELECT
-                retweet_count,
-                COUNT(*) as frequency
-            FROM tweets
-            {date_filter_sql if date_filter_sql else "WHERE 1=1"}
-            AND retweet_count > 0
-            GROUP BY retweet_count
-            ORDER BY frequency DESC
-            LIMIT 5
-        """, conn)
-
-        ax = sns.barplot(x='retweet_count', y='frequency', data=retweet_df, palette='rocket')
-        plt.title(f'Top 5 Most Common Retweet Counts{timeframe_title}')
-        plt.xlabel('Number of Retweets')
-        plt.ylabel('Frequency')
-
-        for p in ax.patches:
-            ax.annotate(f'{int(p.get_height()):,}',
-                        (p.get_x() + p.get_width() / 2., p.get_height()),
-                        ha='center', va='center', xytext=(0, 10), textcoords='offset points')
-
-        plt.xticks(rotation=45)
-        plt.tight_layout()
-        plt.savefig(f'{output_dir}/retweet_distribution_timeframe.png')
-        plt.close()
-
-        print("Visualizations created successfully in", output_dir)
-
-    except Exception as e:
-        print(f"Error creating visualizations: {e}")
-    finally:
-        if conn:
-            conn.close()
-
-
+            
+# 2. Size and count comparison
 def generate_size_comparison(original_db_path, cleaned_db_path, start_date=None, end_date=None):
     """
     Generate comparison of total database file sizes and tweet counts.
@@ -351,7 +220,7 @@ def generate_size_comparison(original_db_path, cleaned_db_path, start_date=None,
 
 
         plt.tight_layout()
-        plt.savefig('size_and_count_comparison_timeframe.png', bbox_inches='tight', dpi=300)
+        plt.savefig(f"{VIS_DIR}/2_size_and_count_comparison_timeframe.png", dpi=300, bbox_inches='tight')
         plt.close()
 
         print(f"\nOriginal DB total file size: {original_size:.3f} GB")
@@ -372,11 +241,131 @@ def generate_size_comparison(original_db_path, cleaned_db_path, start_date=None,
         if clean_conn:
             clean_conn.close()
 
-def analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir='visualizations', start_date=None, end_date=None):
+# 3. Data quality preservation analysis
+def create_analysis_visualizations(db_path, start_date=None, end_date=None):
+    """
+    Create visualizations for tweet analysis.
+    """
+    conn = None
+    try:
+        conn = sqlite3.connect(db_path)
+
+        date_filter_sql = ""
+        if start_date and end_date:
+            date_filter_sql = f" WHERE created_at BETWEEN '{start_date.isoformat()}' AND '{end_date.isoformat()}'"
+
+        timeframe_title = ""
+        if start_date and end_date:
+            timeframe_title = f" ({start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')})"
+
+
+        # 1. Top 5 Languages Bar Chart with Count Labels
+        plt.figure(figsize=(10, 6))
+        lang_df = pd.read_sql(f"""
+             SELECT
+                 json_extract(tweet_details, '$.lang') AS lang,
+                 COUNT(*) as count
+             FROM tweets
+             {date_filter_sql if date_filter_sql else "WHERE 1=1"} -- Start with a true condition if no date filter
+             AND json_extract(tweet_details, '$.lang') IS NOT NULL
+             AND json_extract(tweet_details, '$.lang') != 'und'
+             GROUP BY lang
+             ORDER BY count DESC
+             LIMIT 5
+        """, conn)
+
+        lang_names = {
+            'en': 'English', 'es': 'Spanish', 'fr': 'French', 'de': 'German',
+            'it': 'Italian', 'nl': 'Dutch', 'ko': 'Korean', 'ja': 'Japanese',
+            'ar': 'Arabic', 'pt': 'Portuguese', 'ru': 'Russian', 'zh': 'Chinese'
+        }
+        lang_df['language'] = lang_df['lang'].map(lang_names).fillna(lang_df['lang'])
+
+        ax = sns.barplot(x='language', y='count', data=lang_df, palette='viridis')
+        plt.title(f'Top 5 Most Used Languages in Tweets{timeframe_title}')
+        plt.xlabel('Language')
+        plt.ylabel('Number of Tweets')
+
+        for p in ax.patches:
+            ax.annotate(f'{int(p.get_height()):,}',
+                        (p.get_x() + p.get_width() / 2., p.get_height()),
+                        ha='center', va='center', xytext=(0, 10), textcoords='offset points')
+
+        plt.tight_layout()
+        plt.savefig(f"{VIS_DIR}/3.1_top_languages_timeframe.png", dpi=300, bbox_inches='tight')
+        plt.close()
+
+        # 2. Non-Reply Tweets Count with Labels
+        plt.figure(figsize=(8, 6))
+        reply_df = pd.read_sql(f"""
+            SELECT
+                SUM(CASE WHEN in_reply_to_status_id IS NULL THEN 1 ELSE 0 END) as non_reply_tweets,
+                SUM(CASE WHEN in_reply_to_status_id IS NOT NULL THEN 1 ELSE 0 END) as reply_tweets
+            FROM tweets
+            {date_filter_sql}
+        """, conn)
+
+        ylabel = "Count"
+        total_tweets_for_reply = reply_df.iloc[0]['non_reply_tweets'] + reply_df.iloc[0]['reply_tweets']
+        if total_tweets_for_reply > 1000000:
+            reply_df = reply_df / 1000000
+            ylabel = "Count (in millions)"
+
+        ax = reply_df.T.plot(kind='bar', legend=False, color=['#4c72b0', '#dd8452'])
+        plt.title(f'Reply vs Non-Reply Tweets{timeframe_title}')
+        plt.xlabel('Tweet Type')
+        plt.ylabel(ylabel)
+        plt.xticks([0, 1], ['Non-Reply Tweets', 'Reply Tweets'], rotation=0)
+
+        for p in ax.patches:
+            value = p.get_height()
+            ax.annotate(f'{value:,.2f}' if total_tweets_for_reply > 1000000 else f'{int(value):,}',
+                        (p.get_x() + p.get_width() / 2., p.get_height()),
+                        ha='center', va='center', xytext=(0, 10), textcoords='offset points')
+
+        plt.savefig(f"{VIS_DIR}/3.2_reply_non_reply_timeframe.png", dpi=300, bbox_inches='tight')
+        plt.close()
+
+        # 3. Top 5 Retweet Counts
+        plt.figure(figsize=(10, 6))
+        retweet_df = pd.read_sql(f"""
+            SELECT
+                retweet_count,
+                COUNT(*) as frequency
+            FROM tweets
+            {date_filter_sql if date_filter_sql else "WHERE 1=1"}
+            AND retweet_count > 0
+            GROUP BY retweet_count
+            ORDER BY frequency DESC
+            LIMIT 5
+        """, conn)
+
+        ax = sns.barplot(x='retweet_count', y='frequency', data=retweet_df, palette='rocket')
+        plt.title(f'Top 5 Most Common Retweet Counts{timeframe_title}')
+        plt.xlabel('Number of Retweets')
+        plt.ylabel('Frequency')
+
+        for p in ax.patches:
+            ax.annotate(f'{int(p.get_height()):,}',
+                        (p.get_x() + p.get_width() / 2., p.get_height()),
+                        ha='center', va='center', xytext=(0, 10), textcoords='offset points')
+
+        plt.xticks(rotation=45)
+        plt.savefig(f"{VIS_DIR}/3.3_retweet_distribution_timeframe.png", dpi=300, bbox_inches='tight')
+        plt.close()
+
+
+    except Exception as e:
+        print(f"Error creating visualizations: {e}")
+    finally:
+        if conn:
+            conn.close()
+
+# 4. Analysis of removed URLs and duplicates 
+def analyze_cleaning_impact(original_db_path, cleaned_db_path, start_date=None, end_date=None):
     """
     Demonstrate that removing URLs and duplicates doesn't impact analysis.
     """
-    os.makedirs(output_dir, exist_ok=True)
 
     if not os.path.exists(original_db_path):
         raise FileNotFoundError(f"Original database not found at {original_db_path}")
@@ -455,8 +444,7 @@ def analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir='visua
             plt.text(index, row['Tweets with URLs'], f"{row['Tweets with URLs']:.1f}%",
                              ha='center', va='bottom')
 
-        plt.tight_layout()
-        plt.savefig(f'{output_dir}/cleaning_impact_text_timeframe.png')
+        plt.savefig(f"{VIS_DIR}/4_cleanining_impact_tecxt_timeframe.png", dpi=300, bbox_inches='tight')
         plt.close()
 
         # 3. Print comprehensive report
@@ -486,6 +474,7 @@ def analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir='visua
         if clean_conn:
             clean_conn.close()
 
+# 5. Airline distributions before/after cleaning within the timeframe
 def plot_absolute_airline_counts(original_db_path, cleaned_db_path, start_date=None, end_date=None):
     """
     Plot side-by-side comparison of absolute tweet counts per airline
@@ -571,8 +560,7 @@ def plot_absolute_airline_counts(original_db_path, cleaned_db_path, start_date=N
                              f'{int(height):,}',
                              ha='center', va='bottom', fontsize=9)
 
-        plt.tight_layout()
-        plt.savefig('absolute_airline_counts_timeframe.png', dpi=300, bbox_inches='tight')
+        plt.savefig(f"{VIS_DIR}/5_absolute_airline_counts_timeframe.png", dpi=300, bbox_inches='tight')
         plt.close()
 
         print("Saved absolute_airline_counts_timeframe.png")
@@ -585,6 +573,7 @@ def plot_absolute_airline_counts(original_db_path, cleaned_db_path, start_date=N
         if 'orig_conn' in locals(): orig_conn.close()
         if 'clean_conn' in locals(): clean_conn.close()
 
+# Airline detection
 def _detect_airline_from_text(text):
     """Consistent airline detection method used in cleaning script"""
     text = str(text).lower()
@@ -617,6 +606,7 @@ def _detect_airline_from_text(text):
             return airline
     return None
 
+# 6. Airline distribution within the specified timeframe
 def plot_airline_distribution(cleaned_db_path, start_date=None, end_date=None):
    """
    Plot the distribution of tweets by airline based on the airline_detected column,
@@ -673,11 +663,8 @@ def plot_airline_distribution(cleaned_db_path, start_date=None, end_date=None):
                    f'{int(height):,}',
                    ha='center', va='bottom')
       
-       plt.tight_layout()
-       plt.savefig(f'airline_distribution{timeframe_title.replace(" ", "_").replace("(", "").replace(")", "")}.png', dpi=300)
+       plt.savefig(f'{VIS_DIR}/6_airline_distribution{timeframe_title.replace(" ", "_").replace("(", "").replace(")", "")}.png', dpi=300, bbox_inches='tight')
        plt.close()
-      
-       print(f"Saved airline_distribution{timeframe_title.replace(' ', '_').replace('(', '').replace(')', '')}.png")
       
    except Exception as e:
        print(f"Error plotting airline distribution: {e}")
@@ -685,14 +672,13 @@ def plot_airline_distribution(cleaned_db_path, start_date=None, end_date=None):
        if conn:
            conn.close()
 
-def create_airline_tweet_distribution(cleaned_db_path, output_dir='visualizations'):
+# 7. Airline detection and distribution on cleaned data
+def create_airline_tweet_distribution(cleaned_db_path):
     """
     Detect airlines from tweet text and create distribution plot.
     Args:
         db_path: Path to SQLite database.
-        output_dir: Directory to save plots.
     """
-    os.makedirs(output_dir, exist_ok=True)
 
     try:
         # Connect to database
@@ -714,24 +700,21 @@ def create_airline_tweet_distribution(cleaned_db_path, output_dir='visualization
         plt.xlabel('Airline')
         plt.ylabel('Number of Tweets')
         plt.tight_layout()
-        plt.savefig(os.path.join(output_dir, 'tweets_by_airline.png'))
+        plt.savefig(f"{VIS_DIR}/7_tweets_by_airline.png", dpi=300, bbox_inches='tight')
         plt.close()
-
-        print("Saved tweets_by_airline.png")
     except Exception as e:
         print(f"Error creating airline tweet distribution: {e}")
     finally:
         if 'conn' in locals():
             conn.close()
 
-def create_tweet_day_distribution(cleaned_db_path, output_dir='visualizations'):
+# 8. Tweets by day of year
+def create_tweet_day_distribution(cleaned_db_path):
     """
     Create a line plot showing the number of tweets per day of the year.
     Args:
         db_path: Path to SQLite database.
-        output_dir: Directory to save plot.
     """
-    os.makedirs(output_dir, exist_ok=True)
     
     try:
         # Connect to database
@@ -749,16 +732,46 @@ def create_tweet_day_distribution(cleaned_db_path, output_dir='visualizations'):
         plt.title('Number of Tweets by Day of Year', weight = 'bold')
         plt.xlabel('Day of the year')
         plt.ylabel('Number of Tweets')
-        plt.tight_layout()
-        plt.savefig(os.path.join(output_dir, 'tweets_by_day.png'))
+        plt.savefig(f"{VIS_DIR}/8_tweets_by_day.png", dpi=300, bbox_inches='tight')
         plt.close()
 
-        print("Saved tweets_by_day.png")
     except Exception as e:
         print(f"Error creating tweet day distribution: {e}")
     finally:
         if 'conn' in locals():
             conn.close()
+
+# 9. Tweets by hour of the day
+def plot_tweets_by_hour(cleaned_db_path):
+    ''' Line plot with distribution of tweets during time of the day'''
+    # Connect to database
+    conn = sqlite3.connect(cleaned_db_path)
+    
+    # Query to get timestamps
+    df = pd.read_sql_query("""
+        SELECT created_at
+        FROM tweets
+        WHERE created_at IS NOT NULL
+    """, conn)
+    conn.close()
+
+    # Convert to datetime and extract hour
+    df['created_at'] = pd.to_datetime(df['created_at'])
+    df['hour'] = df['created_at'].dt.hour
+
+    # Group by hour
+    hour_counts = df['hour'].value_counts().sort_index()
+
+    # Plot
+    plt.figure(figsize=(10, 6))
+    plt.plot(hour_counts.index, hour_counts.values, marker='', color='blue')
+    plt.title("Number of Tweets by Hour", fontsize=14, weight='bold')
+    plt.xlabel("Time")
+    plt.ylabel("Number of Tweets")
+    plt.grid(True, linestyle='--', alpha=0.4)
+    plt.savefig(f"{VIS_DIR}/9_tweets_by_day.png", dpi=300, bbox_inches='tight')
+    plt.close()
+
 
 
 def main():
@@ -781,11 +794,7 @@ def main():
         except ValueError as e:
             print(f"Error parsing dates: {e}. Please ensure dates are in 'YYYY-MM-DD HH:MM:SS' format.")
             return
-
-    # Create output directory for visualizations
-    output_dir = os.path.join(base_dir, "visualizations")
-    os.makedirs(output_dir, exist_ok=True)
-    os.chdir(output_dir) 
+    
     if start_date_str and end_date_str:
         print(f"Generating visualizations for the timeframe: {start_date_str} to {end_date_str}...")
     else:
@@ -801,11 +810,11 @@ def main():
 
     # 3. Data quality preservation analysis
     print("\n3. Analyzing data distribution within the timeframe...")
-    create_analysis_visualizations(cleaned_db_path, output_dir, start_date, end_date)
+    create_analysis_visualizations(cleaned_db_path, start_date, end_date)
 
     # 4. Analysis of removed URLs and duplicates 
     print("\n4. Analyzing impact of URL and duplicate removal on content characteristics within the timeframe...")
-    analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir, start_date, end_date)
+    analyze_cleaning_impact(original_db_path, cleaned_db_path, start_date, end_date)
 
     # 5. Airline distribution comparison 
     print("\n5. Comparing airline distributions before/after cleaning within the timeframe...")
@@ -817,14 +826,18 @@ def main():
     
     # 7. Airline detection on cleaned data
     print("\n7. Generating airline tweet distribution from cleaned data")
-    create_airline_tweet_distribution(cleaned_db_path, output_dir)
+    create_airline_tweet_distribution(cleaned_db_path)
 
     # 8. Tweets by day of year
     print("\n8. Generating tweet distribution by day")
-    create_tweet_day_distribution(cleaned_db_path, output_dir)
+    create_tweet_day_distribution(cleaned_db_path)
+    
+    #9. Tweets by hour of the day
+    print('\n9. Generating tweet distribution by hour')
+    plot_tweets_by_hour(cleaned_db_path)
 
 
-    print("\nVisualizations saved to:", output_dir)
+    print("\nVisualizations saved to:", )
 
 if __name__ == "__main__":
-    main()#milestone 1 code only
+    main()

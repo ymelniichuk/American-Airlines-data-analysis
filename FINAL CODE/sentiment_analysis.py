@@ -17,7 +17,7 @@ model.to(device)
 # Connect to DB
 conn = sqlite3.connect("fulldatasql.db")
 cursor = conn.cursor()
-cursor.execute("ALTER TABLE tweets ADD COLUMN sentiment] INTEGER;") # Add new column
+cursor.execute("ALTER TABLE tweets ADD COLUMN sentiment INTEGER;") # Add new column
 print('The column is added')
 # Query for all tweets with NULL sentiment
 query = "SELECT ROWID AS rowid, tweet_text FROM tweets WHERE sentiment IS NULL"

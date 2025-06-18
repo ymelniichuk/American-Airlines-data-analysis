@@ -695,7 +695,11 @@ def manage_checkpoint(db_path, operation, status=None, extra_data=None):
 
 #Main Function
 async def main():
-    db_path = "../JBG030-GROUP32/fulldatasql.db"
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    base_dir = os.path.dirname(os.path.dirname(script_dir))
+    
+    db_path = os.path.join(base_dir, "JBG030-GROUP32", "fulldatasql.db")
+    
     if not os.path.isfile(db_path):
         logger.error(f"Database file not found: {db_path}")
         return

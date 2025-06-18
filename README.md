@@ -46,6 +46,17 @@ This repository is the partial group work for *American Aviators*. Within the re
    git clone https://github.com/catherinekasia/JBG030-group32.git
    cd JBG030-group32
    ```
+2. **Download the `data/` folder**  
+   This file is too large for GitHub. Once downloaded, place it directly into the `JBG030-group32/` folder.  
+   **Do not** rename the folder — it must remain as `data`.
+
+3. **Install required packages**  
+> **Note:** built-in modules are also within requirements.txt
+   Install all necessary dependencies using the provided requirements file:
+
+   ```
+   pip install -r requirements.txt
+   ```
    
 ### Windows
 1. **Clone the repository** onto your computer:

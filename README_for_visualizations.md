@@ -27,11 +27,11 @@ pip install pandas matplotlib seaborn
 ## Input
 The script expects a SQLite database named fulldatasql.db with a table tweets containing:
 
-conversation: e.g. "2_3123_0"
-created_at: timestamp
-sentiment: integer (0 = very negative, 4 = very positive)
-user_id: e.g. 1189614217
-airline_detected: e.g. "American_Air", "KLM"
+- `conversation`: e.g. `"2_3123_0"`
+- `created_at`: timestamp
+- `sentiment`: integer (0 = very negative, 4 = very positive)
+- `user_id`: e.g. `1189614217`
+- `airline_detected`: e.g. `"American_Air"`, `"KLM"`
 
 ## Custom Date Ranges
 By default, both graphs use the entire dataset. To filter by date, modify the main() function:
@@ -44,8 +44,9 @@ end_date1 = datetime.strptime("2019-12-01 10:00:00", "%Y-%m-%d %H:%M:%S")
 
 start_date2 = None
 end_date2 = None
+
+#Set to None for full-dataset analysis.
 ```
-Set to None for full-dataset analysis.
 
 ## Output
 Visualizations will be saved in the folder: 

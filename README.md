@@ -3,7 +3,7 @@
 **Group 32 work for DBL**  
 Use Python 3.11.9
 
-This repository is the full group work for *American Aviators*. Within the repository, there are multiple folders. The relevant code to go from raw data → final project is located inside the `FINAL CODE` directory.
+This repository is the partial group work for *American Aviators*. Within the repository, there are multiple folders. The relevant code to go from raw data → final project is located inside the `FINAL CODE` directory.
 
 ```
 ├── FINAL CODE/
@@ -13,7 +13,7 @@ This repository is the full group work for *American Aviators*. Within the repos
 │   ├── sentiment_analysis.py          # Sentiment classification using transformers
 │   └── visualizations_for_poster.py   # Visualizations for final poster
 │
-├── final visuals/          # Generated visuals for final poster
+├── final visuals png/      # Generated visuals for final poster, 2 png
 │
 ├── past visuals/
 │   ├── past png visuals/              # Previously generated plots, figures

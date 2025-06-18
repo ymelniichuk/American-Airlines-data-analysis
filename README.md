@@ -28,7 +28,7 @@ This repository is the full group work for *American Aviators*. Within the repos
 ```
 
 ## Key Features
-> **Note:** Some visualizations within milestone 2 relating to the comparison between the cleaned db and the uncleaned db will not work without modifying directory paths.
+> **Note:** Some visualizations within milestone 1 relating to the comparison between the cleaned db and the uncleaned db will not work without modifying directory paths.
 
 - JSON to SQLite tweet ingestion  
 - Full data cleaning and airline-based filtering  

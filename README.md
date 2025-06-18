@@ -7,20 +7,28 @@ This repository is the full group work for *American Aviators*. Within the repos
 
 ```
 ├── FINAL CODE/
-│   ├── conv_mine.py                # Conversation tagging (split 1 & 2)
-│   ├── data_cleaning.py            # Full data cleaning
-│   ├── json_sql_converter_new.py   # Converts JSON tweet files to SQLite DB
-│   └── sentiment_analysis.py       # Sentiment classification using transformers
+│   ├── conv_mine.py                   # Conversation tagging (split 1 & 2)
+│   ├── data_cleaning.py               # Full data cleaning
+│   ├── json_sql_converter_new.py      # Converts JSON tweet files to SQLite DB
+│   ├── sentiment_analysis.py          # Sentiment classification using transformers
+│   └── visualizations_for_poster.py   # Visualizations for final poster
 │
-├── past visuals/                   # Previously generated plots, figures
-├── unused code/                    # Archived or experimental scripts
+├── final visuals/          # Generated visuals for final poster
 │
-├── requirements.txt                # All Python dependencies
-├── .gitignore                      # Files/folders to be excluded from Git
-└── README.md                       # Current document
+├── past visuals/
+│   ├── past png visuals/              # Previously generated plots, figures
+│   ├── milestone1_vis.py              #Code for milestone1 visualizations
+│   ├── milestone2_vis.py              #Code for milestone2 visualizations
+│   └── milestone3_visunused.py        #Code for milestone3 visualizations not on poster
+│
+├── unused code/            # Archived or experimental scripts
+├── requirements.txt        # All Python dependencies
+├── .gitignore              # Files/folders to be excluded from Git
+└── README.md               # Current document
 ```
 
 ## Key Features
+> **Note:** Some visualizations within milestone 2 relating to the comparison between the cleaned db and the uncleaned db will not work without modifying directory paths.
 
 - JSON to SQLite tweet ingestion  
 - Full data cleaning and airline-based filtering  
@@ -86,3 +94,11 @@ Adds a `sentiment` column to the database.
 ```
 python sentiment_analysis.py
 ```
+
+## Further Repositories
+To access the repository for the **LLM**, https://github.com/SpelGekko/DBL-llm.git
+> **Note:** Separate README, contains the system for analyzing tweets related to American Airlines and generating PR responses using the Phi-3.5 mini LLM with vector search capabilities.
+
+
+To access the repository for the **website**, https://github.com/SpelGekko/dbl-website-nextjs.git 
+> **Note:** Separate README, contains the source code for the American Aviators Preview website. It houses 3 main webpages: home page, language model page, and fake twitter page.

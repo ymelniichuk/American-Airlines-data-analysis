@@ -50,6 +50,7 @@ This repository is the full group work for *American Aviators*. Within the repos
    **Do not** rename the folder — it must remain as `data`.
 
 3. **Install required packages**  
+> **Note:** built-in modules are also within requirements.txt
    Install all necessary dependencies using the provided requirements file:
 
    ```

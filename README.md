@@ -115,7 +115,7 @@ Y-axis: Average sentiment score
 
 Separate subplot for each initial sentiment (0 to 4)
 
-## Input Visualizations
+### Input Visualizations
 The script expects a SQLite database named fulldatasql.db with a table tweets containing:
 
 - `conversation`: e.g. `"2_3123_0"`
@@ -124,7 +124,7 @@ The script expects a SQLite database named fulldatasql.db with a table tweets co
 - `user_id`: e.g. `1189614217`
 - `airline_detected`: e.g. `"American_Air"`, `"KLM"`
 
-## Custom Date Ranges
+### Custom Date Ranges
 By default, both graphs use the entire dataset. To filter by date, modify the main() function:
 
 ```
@@ -139,7 +139,7 @@ end_date2 = None
 #Set to None for full-dataset analysis.
 ```
 
-## Output
+### Output
 Visualizations will be saved in the folder: 
 ```
 final visuals png/

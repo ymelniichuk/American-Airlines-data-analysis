@@ -3,7 +3,7 @@
 **Group 32 work for DBL**  
 Use Python 3.11.9
 
-This repository is the full group work for *American Aviators*. Within the repository, there are multiple folders. The relevant code to go from raw data → final project is located inside the `FINAL CODE` directory.
+This repository is the partial group work for *American Aviators*. Within the repository, there are multiple folders. The relevant code to go from raw data → final project is located inside the `FINAL CODE` directory.
 
 ```
 ├── FINAL CODE/
@@ -13,7 +13,7 @@ This repository is the full group work for *American Aviators*. Within the repos
 │   ├── sentiment_analysis.py          # Sentiment classification using transformers
 │   └── visualizations_for_poster.py   # Visualizations for final poster
 │
-├── final visuals/          # Generated visuals for final poster
+├── final visuals png/      # Generated visuals for final poster, 2 png
 │
 ├── past visuals/
 │   ├── past png visuals/              # Previously generated plots, figures
@@ -50,6 +50,7 @@ This repository is the full group work for *American Aviators*. Within the repos
    **Do not** rename the folder — it must remain as `data`.
 
 3. **Install required packages**  
+> **Note:** built-in modules are also within requirements.txt
    Install all necessary dependencies using the provided requirements file:
 
    ```
@@ -94,6 +95,57 @@ Adds a `sentiment` column to the database.
 ```
 python sentiment_analysis.py
 ```
+## Visualizations Instructions and Info
+> **Note:** The following 2 are the graphs for the final poster, scroll to section **Custom Date Ranges** for further instruction
+
+**1_response_time_vs_sentiment_change.png**
+→ Shows how airline response time impacts the sentiment of the user’s next tweet.
+
+X-axis: Response time (binned in 4-hour intervals)
+
+Y-axis: Average sentiment score
+
+Grouped by: American Air vs Other Airlines
+
+**2_sentiment_after_first_tweet.png**
+→ Tracks how sentiment evolves after the initial tweet, grouped by initial sentiment and airline.
+
+X-axis: Tweet position in conversation
+
+Y-axis: Average sentiment score
+
+Separate subplot for each initial sentiment (0 to 4)
+
+### Input Visualizations
+The script expects a SQLite database named fulldatasql.db with a table tweets containing:
+
+- `conversation`: e.g. `"2_3123_0"`
+- `created_at`: timestamp
+- `sentiment`: integer (0 = very negative, 4 = very positive)
+- `user_id`: e.g. `1189614217`
+- `airline_detected`: e.g. `"American_Air"`, `"KLM"`
+
+### Custom Date Ranges
+By default, both graphs use the entire dataset. To filter by date, modify the main() function:
+
+```
+from datetime import datetime
+
+start_date1 = datetime.strptime("2019-10-01 10:00:00", "%Y-%m-%d %H:%M:%S")
+end_date1 = datetime.strptime("2019-12-01 10:00:00", "%Y-%m-%d %H:%M:%S")
+
+start_date2 = None
+end_date2 = None
+
+#Set to None for full-dataset analysis.
+```
+
+### Output
+Visualizations will be saved in the folder: 
+```
+final visuals png/
+```
+
 
 ## Further Repositories
 To access the repository for the **LLM**, https://github.com/SpelGekko/DBL-llm.git

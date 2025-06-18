@@ -177,6 +177,8 @@ cython_debug/
 data/*
 !data/.gitkeep
 *.db
+*.db-wal
+*.db-shm
 
 #mac clutter
 .DS_Store

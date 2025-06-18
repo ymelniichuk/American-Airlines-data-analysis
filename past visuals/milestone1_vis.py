@@ -778,9 +778,9 @@ def main():
     # Define paths 
     script_dir = os.path.dirname(__file__)
     base_dir = os.path.dirname(script_dir)
-    original_db_path = os.path.join(base_dir, "fulldatasql_old9m.db")
-    cleaned_db_path = os.path.join(base_dir, "fulldatasql.db")
-
+    original_db_path = os.path.join(base_dir, "JBG030-GROUP32", "fulldatasql_old.db")
+    cleaned_db_path = os.path.join(base_dir, "JBG030-GROUP32", "fulldatasql.db")
+    
     # Set your desired timeframe here ---
     start_date_str = None  
     end_date_str = None    

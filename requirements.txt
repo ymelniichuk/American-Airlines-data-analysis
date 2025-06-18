@@ -24,3 +24,4 @@ transformers
 torch
 matplotlib
 seaborn
+scipy

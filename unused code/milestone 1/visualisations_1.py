@@ -7,7 +7,8 @@ import numpy as np
 import sqlite3
 import os
 from datetime import datetime
-#Creates the Creates graphs: 
+
+#Creates these graphs: 
 # Absolute Tweet Counts by Airline (Before and After Cleaning
 # Text length comparison, Percentage of Tweets Containing URLs
 # Percentage of Tweets Kept vs Dropped During Cleaning
@@ -130,7 +131,7 @@ def analyze_data_dropped(original_db_path, cleaned_db_path, start_date=None, end
         if clean_conn:
             clean_conn.close()
 
-def create_analysis_visualizations(db_path, output_dir='visualizations', start_date=None, end_date=None):
+def create_analysis_visualizations(db_path, output_dir, start_date=None, end_date=None):
     """
     Create visualizations for tweet analysis.
     """
@@ -372,7 +373,7 @@ def generate_size_comparison(original_db_path, cleaned_db_path, start_date=None,
         if clean_conn:
             clean_conn.close()
 
-def analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir='visualizations', start_date=None, end_date=None):
+def analyze_cleaning_impact(original_db_path, cleaned_db_path, output_dir, start_date=None, end_date=None):
     """
     Demonstrate that removing URLs and duplicates doesn't impact analysis.
     """
@@ -685,7 +686,7 @@ def plot_airline_distribution(cleaned_db_path, start_date=None, end_date=None):
        if conn:
            conn.close()
 
-def create_airline_tweet_distribution(cleaned_db_path, output_dir='visualizations'):
+def create_airline_tweet_distribution(cleaned_db_path, output_dir):
     """
     Detect airlines from tweet text and create distribution plot.
     Args:
@@ -724,7 +725,7 @@ def create_airline_tweet_distribution(cleaned_db_path, output_dir='visualization
         if 'conn' in locals():
             conn.close()
 
-def create_tweet_day_distribution(cleaned_db_path, output_dir='visualizations'):
+def create_tweet_day_distribution(cleaned_db_path, output_dir):
     """
     Create a line plot showing the number of tweets per day of the year.
     Args:
@@ -783,7 +784,7 @@ def main():
             return
 
     # Create output directory for visualizations
-    output_dir = os.path.join(base_dir, "visualizations")
+    output_dir = os.path.join(base_dir, "past visuals", "past png visuals", "visualizations_1")
     os.makedirs(output_dir, exist_ok=True)
     os.chdir(output_dir) 
     if start_date_str and end_date_str:

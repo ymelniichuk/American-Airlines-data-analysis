@@ -37,6 +37,8 @@ This repository is the partial group work for *American Aviators*. Within the re
 
 ##  Download Process
 
+### MAC
+
 1. **Clone the repository** onto your computer:
 
    ```
@@ -44,7 +46,16 @@ This repository is the partial group work for *American Aviators*. Within the re
    git clone https://github.com/catherinekasia/JBG030-group32.git
    cd JBG030-group32
    ```
+   
+### Windows
+1. **Clone the repository** onto your computer:
 
+   ```
+   cd ./Documents
+   git clone https://github.com/catherinekasia/JBG030-group32.git
+   cd ./JBG030-group32
+   ```
+   
 2. **Download the `data/` folder**  
    This file is too large for GitHub. Once downloaded, place it directly into the `JBG030-group32/` folder.  
    **Do not** rename the folder — it must remain as `data`.
